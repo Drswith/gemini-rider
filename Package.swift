@@ -15,6 +15,7 @@ let package = Package(
         .executableTarget(name: "geminirider", dependencies: ["GeminiRiderCore", "GeminiRiderRouter"]),
         .testTarget(name: "GeminiRiderCoreTests", dependencies: ["GeminiRiderCore"]),
         .testTarget(name: "GeminiRiderAXTests", dependencies: ["GeminiRiderAX"]),
+        .testTarget(name: "GeminiRiderFSTests", dependencies: ["GeminiRiderFS"]),
     ],
     swiftLanguageModes: [.v6]
 )

@@ -13,7 +13,7 @@ IOKit/pwr_mgt、Darwin。无需 Python 或第三方运行库。
 | --- | --- | --- |
 | GeminiRiderCore | 无 | 状态、诊断、账本、flock、JSON-RPC 与 MCP |
 | GeminiRiderAX | Core | AXUIElement、AXObserver、授权、锁屏、账号 |
-| GeminiRiderFS | Core | 文件 IPC、FSEvents、kqueue |
+| GeminiRiderFS | Core | 文件 IPC、目录和文件两级 kqueue |
 | GeminiRiderRouter | Core、AX、FS | SlotPoolActor 管理租约，HybridRouter 选择通道 |
 | geminirider | Core、Router | mcp、dispatch、followup、status、prepare-pool、doctor、setup |
 
@@ -67,7 +67,7 @@ Cookie 或窃取 OAuth 凭据、进程注入。日志与账本不保存提示词
    仅处理租约内获准的确认卡。确认发送进入 running，无法确认进入 MAYBE_SENT，
    两者立即释放 UI 锁。后者只靠后续证据转 running 或完成，禁止二次点击。
 3. 发送前原子写入 `<project>/.gemini-task/<task_id>/brief.md` 并监听父目录。
-   FSEvents 感知 result.md 创建或替换，kqueue 的 DispatchSourceFileSystemObject
+   按 DRS-370 选用目录级 kqueue 检测创建或替换，文件级 DispatchSourceFileSystemObject
    监听追加、重命名、删除。注册后立即补读，替换时重绑并从头读取，事件合并或丢失时
    重扫。按字节处理分段 UTF-8，只有末行独占 DONE（允许末尾换行）才进入 completed。
 4. 两路事件按任务 ID 串行归并，终态忽略迟到事件。失败、期限届满或取消分别进入

@@ -15,7 +15,7 @@ Python 调度加短命 Swift helper 便于脚本迭代，但每次轮询都可�
 
 采用 Swift 6 单二进制、五个生产 Target。Core 独立于系统适配层，Router 组合
 AX 与 FS。MCP 由宿主管理生命周期，CLI 与 MCP 共用文件锁。观察先于快照，
-AXObserver 判断提交状态，FSEvents 和 kqueue 判断文件完成。锁只覆盖提交，
+AXObserver 判断提交状态，按 DRS-370 允许的替代方案，目录与文件两级 kqueue 判断文件完成。锁只覆盖提交，
 发送不确定时禁止重试。默认 app_only，调用方显式选择 auto_fallback 才在锁屏或
 满载时跨通道派发，避免静默改变账号、费用或数据流向。headless_only 可绕过桌面。
 
