@@ -15,6 +15,8 @@ public struct Snapshot: Codable, Sendable {
     public let pid: pid_t
     public var state: State
     public var channel: String
+    public var execution_backend: String?
+    public var fallback_reason: String?
     public var sequence: Int?
     public var progress: String?
     public var bytes: Int?
@@ -22,6 +24,7 @@ public struct Snapshot: Codable, Sendable {
     public var conversation: String?
     public var account: String?
     public var exit_code: Int?
+    public var lock_snapshot: String?
     public let project: String
     public var diagnostic: String
 

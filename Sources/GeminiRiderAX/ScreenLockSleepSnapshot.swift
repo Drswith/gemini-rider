@@ -23,6 +23,8 @@ public struct ScreenLockSleepSnapshot: Error, Sendable {
         return false
     }
 
+    public var confirmedPasswordLock: Bool { password == true }
+
     public func isPasswordRequired() -> Bool { password != false }
 
     public var diagnostic: [String: Any] {

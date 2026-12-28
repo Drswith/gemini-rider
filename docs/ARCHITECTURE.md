@@ -17,8 +17,7 @@ IOKit/pwr_mgt、Darwin。无需 Python 或第三方运行库。
 | GeminiRiderRouter | Core、AX、FS | SlotPoolActor 管理租约，HybridRouter 选择通道 |
 | geminirider | Core、Router | mcp、dispatch、followup、status、prepare-pool、doctor、setup |
 
-表内省略 GeminiRider 前缀。DRS-368 交付入口与 Core。未接入的后端明确返回
-`backend_unavailable`，不得假报成功。下文描述 V1 目标行为。
+表内省略 GeminiRider 前缀。
 
 ## MCP 工具 Schema
 
@@ -36,18 +35,18 @@ wait_seconds 为非负整数秒（默认 0）。route 枚举见下节。
 | name | required | 可选 | 成功结果 |
 | --- | --- | --- | --- |
 | gemini_dispatch | project, prompt | model, timeout, route | 新任务快照 |
-| gemini_followup | task_id, prompt | model, timeout, route | 继承原目录与会话的新一轮任务快照 |
+| gemini_followup | task_id, prompt | model, timeout, route | 同一 task_id 递增 sequence，继承原目录与会话 |
 | gemini_status | 无 | task_id, wait_seconds | tasks 数组，省略 ID 列出全部，指定时最多等待给定秒数 |
 | gemini_pool_status | 无 | 无 | slots 数组，包含槽位 ID、挂载目录、租用状态 |
 
 工具结果使用 content 中的 text 块承载 JSON，业务失败设 isError=true 并返回 error。
-快照字段为 task_id、state、pid、channel、project、diagnostic。派发与追问在受理后
+快照字段为 task_id、state、pid、channel、project、diagnostic。execution_backend 标明实际通道，fallback_reason 记录降级原因，progress、bytes、last_growth 返回本轮末尾至多 8 KiB 的文本、累计字节数与最近增长时间。派发与追问在受理后
 返回 ID，生成不占用请求读取循环。timeout 是执行期限，等待查询超时仅返回最新快照。
 
 ## 路由与安全边界
 
 - `app_only`（默认）只使用 Gemini.app，锁屏或满载时报告原因。
-- `auto_fallback` 优先 App。仅在发送前确认真锁屏或槽位全忙时，依次选择已配置的
+- `auto_fallback` 优先 App。仅在发送前确认密码锁屏、槽位全忙或用户已退出客户端时，依次选择已配置的
   官方 gemini CLI、标准 Gemini REST API。两者均不可用则保留原始诊断。
 - `headless_only` 跳过 AX，按相同顺序选择无头通道。CLI 为用户可选安装。
   追问必须能恢复上下文，否则失败。任何通道一旦可能已发送，禁止重放。
