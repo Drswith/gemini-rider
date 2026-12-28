@@ -17,7 +17,7 @@ IOKit/pwr_mgt、Darwin。无需 Python 或第三方运行库。
 | GeminiRiderRouter | Core、AX、FS | SlotPoolActor 管理租约，HybridRouter 选择通道 |
 | geminirider | Core、Router | mcp、dispatch、followup、status、prepare-pool、doctor、setup |
 
-表内省略 GeminiRider 前缀。
+表内省略 GeminiRider 前缀。构建、宿主注册与验证方法见 [M3 验收步骤](M3-VALIDATION.md)。
 
 ## MCP 工具 Schema
 
@@ -88,7 +88,7 @@ tasks/<task_id>.json 同目录临时写入后 rename。查询对活动记录检�
 
 ## M1 环境检查（DRS-369）
 
-`geminirider doctor` 只读检查桌面状态、AX 权限与当前账号授权目录数量。
+`geminirider doctor` 只读检查系统、桌面状态、AX 权限、当前账号别名、授权目录、Git 忽略与无头通道。
 成功时 stdout 输出 JSON，失败时 stderr 输出诊断。锁屏或关键状态未知返回 11，
 权限不足返回 10。检查不会申请权限、唤醒屏幕或停止屏保。账号文件不可读时
 connected_folder_count 为 null。可用 GEMINIRIDER_USER_ALIAS 指定账号别名，

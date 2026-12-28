@@ -93,6 +93,19 @@ private func temp() throws -> URL {
     #expect(try String(contentsOf: files.result, encoding: .utf8).hasSuffix("second answer\n\nDONE\n"))
 }
 
+@Test func mergeHosts() throws {
+    let dir = try temp()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = dir.appending(path: ".claude.json")
+    try Data(#"{"mcpServers":{"keep":{"command":"existing"}},"setting":true}"#.utf8).write(to: file)
+    for _ in 0..<2 { try Host.claude.install(executable: "/path with space/tool", home: dir) }
+    let merged = try String(contentsOf: file, encoding: .utf8)
+    #expect(merged.contains("existing") && merged.contains("/path with space/tool"))
+    try Data("broken".utf8).write(to: file)
+    #expect(throws: (any Error).self) { try Host.claude.install(executable: "/other", home: dir) }
+    #expect(try String(contentsOf: file, encoding: .utf8) == "broken")
+}
+
 @Test func lockedFollowup() async throws {
     let dir = try temp()
     defer { try? FileManager.default.removeItem(at: dir) }

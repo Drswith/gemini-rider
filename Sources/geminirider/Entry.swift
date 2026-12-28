@@ -13,7 +13,7 @@ struct Entry {
     geminirider status [task_id]
     geminirider dispatch|followup [JSON arguments]
     geminirider doctor
-    geminirider setup (unavailable)
+    geminirider setup --host antigravity|claude|codex|cursor|all
     geminirider prepare-pool <project>
     """
 
@@ -31,7 +31,11 @@ struct Entry {
                 try file.write(contentsOf: data + [10])
                 exit(code)
             }
-            if args[0] == "setup" { throw ToolFailure.unavailable }
+            if args.count == 3, args[0] == "setup", args[1] == "--host" {
+                try HybridRouter.setup(host: args[2])
+                print("{\"installed\":true}")
+                return
+            }
             let router = try HybridRouter()
             if args == ["mcp"] {
                 do { try await runServer(router) }
