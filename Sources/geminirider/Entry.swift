@@ -12,7 +12,8 @@ struct Entry {
     geminirider mcp
     geminirider status [task_id]
     geminirider dispatch|followup [JSON arguments]
-    geminirider prepare-pool|doctor|setup (unavailable in M0)
+    geminirider doctor
+    geminirider prepare-pool|setup (unavailable)
     """
 
     static func main() async {
@@ -23,12 +24,18 @@ struct Entry {
         }
         signal(SIGPIPE, SIG_IGN)
         do {
+            if args == ["doctor"] {
+                let (data, code) = try HybridRouter.doctor()
+                let file = code == 0 ? FileHandle.standardOutput : .standardError
+                try file.write(contentsOf: data + [10])
+                exit(code)
+            }
             let router = try HybridRouter()
             if args == ["mcp"] {
                 try await runServer(router)
                 return
             }
-            if ["prepare-pool", "doctor", "setup"].contains(args[0]) { throw ToolFailure.unavailable }
+            if ["prepare-pool", "setup"].contains(args[0]) { throw ToolFailure.unavailable }
             guard let tool = Tool(rawValue: "gemini_" + args[0]), args.count <= 2
             else { fail("invalid_command", 64) }
             var arguments: [String: Any] = [:]
