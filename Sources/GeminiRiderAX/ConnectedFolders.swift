@@ -2,12 +2,14 @@ import Foundation
 
 public struct ConnectedFolders: Sendable {
     public let roots: [URL]
+    public let userAlias: String
 
     public init(home: URL = FileManager.default.homeDirectoryForCurrentUser,
                 alias: String? = ProcessInfo.processInfo.environment["GEMINIRIDER_USER_ALIAS"]) throws {
         let config = home.appending(path: "Library/Application Support/com.google.GeminiMacOS/account_config")
         let active = try alias ?? Self.activeAlias(Data(contentsOf: config))
         guard !active.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        userAlias = active
         let plist = home.appending(path: "Library/Preferences/com.google.GeminiMacOS.plist")
         let values = try PropertyListSerialization.propertyList(from: Data(contentsOf: plist), format: nil)
         let key = active + "_connected_folders_bookmarks"

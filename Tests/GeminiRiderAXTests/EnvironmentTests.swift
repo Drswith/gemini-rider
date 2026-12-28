@@ -99,3 +99,17 @@ private func sample(locked: Bool = true, asleep: Bool = true, ui: Bool? = false,
         #expect(elapsed >= .milliseconds(1200) && elapsed < .seconds(2))
     }
 }
+
+@Test func draftAndSend() throws {
+    for draft in [" ", "handwritten"] {
+        #expect(throws: UIError.draft) { try Composer(value: draft, chips: [], removable: false, busy: false).validate() }
+    }
+    for (label, remove) in [("project-other", true), ("project", false)] {
+        #expect(throws: UIError.mountMismatch) {
+            try Composer(value: "", chips: [label], removable: remove, busy: false).validate(mount: "project")
+        }
+    }
+    try Composer(value: "", chips: ["project"], removable: true, busy: false).validate(mount: "project")
+    #expect(Composer.delivery(cleared: false, running: false) == .maybeSent)
+    #expect(Composer.delivery(cleared: false, running: true) == .sent)
+}
