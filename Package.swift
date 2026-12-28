@@ -1,0 +1,19 @@
+// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+    name: "GeminiRider",
+    platforms: [.macOS(.v15)],
+    products: [.executable(name: "geminirider", targets: ["geminirider"])],
+    targets: [
+        .target(name: "GeminiRiderCore"),
+        .target(name: "GeminiRiderAX", dependencies: ["GeminiRiderCore"]),
+        .target(name: "GeminiRiderFS", dependencies: ["GeminiRiderCore"]),
+        .target(name: "GeminiRiderRouter", dependencies: [
+            "GeminiRiderCore", "GeminiRiderAX", "GeminiRiderFS",
+        ]),
+        .executableTarget(name: "geminirider", dependencies: ["GeminiRiderCore", "GeminiRiderRouter"]),
+        .testTarget(name: "GeminiRiderCoreTests", dependencies: ["GeminiRiderCore"]),
+    ],
+    swiftLanguageModes: [.v6]
+)
