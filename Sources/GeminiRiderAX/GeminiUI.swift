@@ -32,7 +32,7 @@ struct Composer {
 
 public enum Delivery: Sendable { case sent, maybeSent }
 
-private struct Node {
+struct Node {
     let element: AXUIElement
     func attr(_ key: String) -> CFTypeRef? {
         var value: CFTypeRef?

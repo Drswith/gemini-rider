@@ -1,5 +1,6 @@
 import Foundation
 import GeminiRiderCore
+import GeminiRiderAX
 import GeminiRiderRouter
 
 #if !arch(arm64)
@@ -13,6 +14,7 @@ struct Entry {
     geminirider status [task_id]
     geminirider dispatch|followup [JSON arguments]
     geminirider doctor
+    geminirider hide-on-close
     geminirider setup --host antigravity|claude|codex|cursor|all
     geminirider prepare-pool <project>
     """
@@ -25,6 +27,10 @@ struct Entry {
         }
         signal(SIGPIPE, SIG_IGN)
         do {
+            if args == ["hide-on-close"] {
+                try HideOnClose.run()
+                return
+            }
             if args == ["doctor"] {
                 let (data, code) = try HybridRouter.doctor()
                 let file = code == 0 ? FileHandle.standardOutput : .standardError

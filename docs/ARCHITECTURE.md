@@ -15,9 +15,15 @@ IOKit/pwr_mgt、Darwin。无需 Python 或第三方运行库。
 | GeminiRiderAX | Core | AXUIElement、AXObserver、授权、锁屏、账号 |
 | GeminiRiderFS | Core | 文件 IPC、目录和文件两级 kqueue |
 | GeminiRiderRouter | Core、AX、FS | SlotPoolActor 管理租约，HybridRouter 选择通道 |
-| geminirider | Core、Router | mcp、dispatch、followup、status、prepare-pool、doctor、setup |
+| geminirider | Core、AX、Router | mcp、dispatch、followup、status、prepare-pool、doctor、setup、hide-on-close |
 
 表内省略 GeminiRider 前缀。构建、宿主注册与验证方法见 [M3 验收步骤](M3-VALIDATION.md)。
+
+可选的 `hide-on-close` 独立于 MCP，按用户会话运行一份。通过 NSWorkspace
+跟踪 Gemini 的启动与退出，只为 `com.google.GeminiMacOS` 当前 PID 注册
+键盘按下事件。仅在前台、唯一窗口为获得焦点的普通主窗口时，单独按 ⌘W
+才会设置 AXHidden。隐藏失败、窗口状态不明和其他组合键均交给原应用。
+监听器不记录按键，不模拟输入，不启动 Gemini，也不改变红色关闭按钮。
 
 ## MCP 工具 Schema
 

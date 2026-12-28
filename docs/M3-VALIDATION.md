@@ -18,6 +18,37 @@ project 使用当前 Gemini 账号已关联的目录或其子目录。prepare-po
 CLI dispatch 和 followup 接受一个 JSON 参数并等到结束。MCP 立即返回 task_id，
 通过同连接 gemini_status 的 wait_seconds 等待进度，进程退出时取消活动任务。
 
+## 可选的 Gemini ⌘W 隐藏
+
+在关闭窗口前运行 `"$bin" hide-on-close`，按 Ctrl+C 停止。已有登录项时无需
+再开一份。监听器只在 Gemini 位于前台且唯一的普通主窗口获得焦点时处理 ⌘W。
+多窗口、对话框、⌘Q 和其他应用沿用原行为。点击关闭按钮仍可能进入零窗口等待。
+
+当前用户的登录项运行 `~/Library/Application Support/GeminiRider/geminirider hide-on-close`，
+需要在「隐私与安全性 → 辅助功能」中允许该可执行文件。登录项不依赖终端或 MCP。
+更新二进制后需要重新验证授权。单独停用并立即停止：
+
+```sh
+domain="gui/$(id -u)"
+label=com.drswith.geminirider.hide-on-close
+launchctl disable "$domain/$label"
+launchctl bootout "$domain/$label"
+```
+
+重新启用已安装的登录项：
+
+```sh
+domain="gui/$(id -u)"
+label=com.drswith.geminirider.hide-on-close
+launchctl enable "$domain/$label"
+launchctl bootstrap "$domain" "$HOME/Library/LaunchAgents/$label.plist"
+launchctl print "$domain/$label"
+```
+
+验收时只保留一个普通主窗口，按 ⌘W，确认应用隐藏且 AXWindows 仍为 1。
+再从 Dock 恢复，打开设置窗口，按 ⌘W 应只关闭设置。确认其他应用正常处理
+⌘W，Gemini 的 ⌘Q 仍退出，监听器等到用户手动启动后再绑定新 PID。
+
 ## 宿主与配置
 
 `"$bin" setup --host claude` 的 host 可替换为 antigravity、cursor、codex 或 all。
@@ -53,11 +84,12 @@ doctor 报告可执行文件与环境变量是否存在，不验证订阅、配�
 用独立 GEMINIRIDER_STATE_DIR 隔离验收账本。测量等待 CPU 时，记录三个任务进入
 running 后与 60 秒后的进程 TIME、RSS，CPU 百分比为进程累计 CPU 秒数增量除以实际等待秒数再乘 100。
 对比空闲、三并发和完成后三个阶段，检查子进程和 UI 焦点。模拟后端结果与桌面真机结果分开记录。
-真实锁屏切换须在配置无头通道后由用户手动配合，未通过终验前不发布 v0.1.0。
+真实锁屏切换须在配置无头通道后由用户手动配合。v0.1.0 发布时该项仍待验，
+DRS-374 保持进行中，模拟结果只覆盖路由逻辑。
 
 ## 2026-12-28 本地验收记录
 
-环境为 arm64、macOS 27.2.1、Gemini.app 1.159.5.1849。仅使用测试目录和隔离状态目录。
+环境为 arm64、macOS 27.2.1、Gemini.app 1.159.5.1849。任务派发使用测试目录和隔离状态目录。
 上游账号、主机密钥、会话 ID 和工作目录不写入本记录。
 
 | 项目 | 结果 |
@@ -124,5 +156,14 @@ Dock 退出 Gemini，未打开窗口。等待中的请求随即返回 `app_close
 再次派发仍返回 `app_closed`，ping 正常。退出后观察 27.81 秒，157 次进程采样
 和 NSWorkspace 通知均未发现 Gemini 重启。两次请求均未获取 UI 锁。
 
-尚待实测的项目包括 27.3+ 按应用授权、熄屏与屏保、
-模型切换回滚、真实 CLI/API 认证与锁屏降级。当前没有发布版本或 Tag。
+### v0.1.0 可选快捷键监听器验收
+
+- 用户在 Gemini 单主窗口按 ⌘W 后，应用进入隐藏状态，PID 不变，
+  AXWindows 仍为 1。监听器只绑定 Gemini PID，独立 AppKit 测试应用收到
+  ⌘W 并正常关窗。当前用户的 LaunchAgent 已验证停用、重新加载和绑定。
+- 多窗口和 ⌘Q 有自动化断言，**启用监听器后的多窗口和 ⌘Q 实机复测尚未完成**。
+  上文退出保护记录来自启用监听器之前。此次也未通过注销再登录验证登录项。
+- 该功能只在按键时保留窗口。已关闭最后一个窗口的情形仍需手动恢复。
+
+其余待验项目包括 27.3+ 按应用授权、熄屏与屏保、模型切换回滚、
+真实 CLI/API 认证与真实锁屏降级。
