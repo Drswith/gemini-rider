@@ -85,6 +85,7 @@ public struct Call: Sendable {
 
 public enum ToolFailure: String, Error {
     case unavailable = "backend_unavailable", missing = "task_not_found"
+    case notComplete = "task_not_completed", invalidDirectory = "invalid_project", conflict = "task_conflict"
 }
 
 public actor Output {

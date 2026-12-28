@@ -13,7 +13,8 @@ struct Entry {
     geminirider status [task_id]
     geminirider dispatch|followup [JSON arguments]
     geminirider doctor
-    geminirider prepare-pool|setup (unavailable)
+    geminirider setup (unavailable)
+    geminirider prepare-pool <project>
     """
 
     static func main() async {
@@ -30,12 +31,18 @@ struct Entry {
                 try file.write(contentsOf: data + [10])
                 exit(code)
             }
+            if args[0] == "setup" { throw ToolFailure.unavailable }
             let router = try HybridRouter()
             if args == ["mcp"] {
-                try await runServer(router)
+                do { try await runServer(router) }
+                catch { await router.shutdown(); throw error }
+                await router.shutdown()
                 return
             }
-            if ["prepare-pool", "setup"].contains(args[0]) { throw ToolFailure.unavailable }
+            if args[0] == "prepare-pool", args.count == 2 {
+                print(try await router.prepare(project: URL(fileURLWithPath: args[1])))
+                return
+            }
             guard let tool = Tool(rawValue: "gemini_" + args[0]), args.count <= 2
             else { fail("invalid_command", 64) }
             var arguments: [String: Any] = [:]
@@ -49,10 +56,19 @@ struct Entry {
                 }
             }
             guard let call = Call(tool: tool, arguments: arguments) else { fail("invalid_arguments", 64) }
-            print(String(decoding: try await router.call(call), as: UTF8.self))
+            let data = try await router.call(call, wait: true)
+            print(String(decoding: data, as: UTF8.self))
+            if let record = try? JSONDecoder().decode(Snapshot.self, from: data), record.state != .completed {
+                exit(Int32(record.exit_code ?? 1))
+            }
         } catch let error as ToolFailure {
             fail(error.rawValue, 1)
-        } catch { fail("io_error", 1) }
+        } catch {
+            let reason = String(describing: error)
+            let data = try? JSONEncoder().encode(["error": reason])
+            FileHandle.standardError.write((data ?? Data()) + [10])
+            exit(1)
+        }
     }
 
     static func runServer(_ router: HybridRouter) async throws {
@@ -71,7 +87,7 @@ struct Entry {
             }
             input.finish()
         }
-        try await MCP(handle: router.call).serve(lines)
+        try await MCP { try await router.call($0) }.serve(lines)
     }
 
     static func fail(_ reason: String, _ code: Int32) -> Never {

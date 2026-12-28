@@ -14,7 +14,14 @@ public struct Snapshot: Codable, Sendable {
     public let task_id: UUID
     public let pid: pid_t
     public var state: State
-    public let channel: String
+    public var channel: String
+    public var sequence: Int?
+    public var progress: String?
+    public var bytes: Int?
+    public var last_growth: Double?
+    public var conversation: String?
+    public var account: String?
+    public var exit_code: Int?
     public let project: String
     public var diagnostic: String
 
@@ -30,7 +37,7 @@ public struct Snapshot: Codable, Sendable {
 }
 
 public struct Ledger: Sendable {
-    private let root: URL
+    public let root: URL
     private let tasks: URL
 
     public init(path: String = ProcessInfo.processInfo.environment["GEMINIRIDER_STATE_DIR"]
