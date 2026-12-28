@@ -75,7 +75,8 @@ final class AXEvents: Sendable {
         let source = AXObserverGetRunLoopSource(observer)
         CFRunLoopAddSource(loop, source, .defaultMode)
         defer { CFRunLoopRemoveSource(loop, source, .defaultMode) }
-        for name in ["AXValueChanged", "AXUIElementDestroyed", "AXFocusedUIElementChanged",
+        for name in ["AXApplicationShown", "AXWindowCreated", "AXMainWindowChanged",
+                     "AXValueChanged", "AXUIElementDestroyed", "AXFocusedUIElementChanged",
                      "AXLayoutChanged", "AXCreated", "AXSelectedChildrenChanged", "AXMenuOpened", "AXTitleChanged"] {
             AXObserverAddNotification(observer, app, name as CFString, Unmanaged.passUnretained(self).toOpaque())
         }

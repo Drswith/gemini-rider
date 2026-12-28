@@ -74,6 +74,26 @@ running 后与 60 秒后的进程 TIME、RSS，CPU 百分比为进程累计 CPU 
 | 配置 | 临时 HOME 中连续两次 setup --host all，保留其他 MCP 配置，Git 规则只出现一次。未写用户全局配置 |
 | 锁屏与降级 | 隔离快照与模拟 CLI 验证原 App 任务跨锁屏续跑、无凭据错误和三态路由。未在真实锁屏下发起请求 |
 
-已知限制：先按 ⌘H 隐藏 Gemini 再启动 MCP 时，实测 AXWindows 为空，派发返回 noWindow。
+### 隐藏与关闭最后一个窗口
+
+先准备好槽位。每轮都在执行窗口操作后启动全新 MCP，使用独立空目录和
+`app_only`，检查前台应用变化和结果文件中的唯一标记。
+
+- ⌘H 隐藏后仍有主窗口。请求可直接派发，全程无需显示窗口。
+- ⌘W 关闭最后一个窗口也会使 Gemini 报告隐藏。此时 AXWindows 为空，旧版返回
+  `noWindow`。现在 `gemini_status` 显示 `dispatching` 和 `waiting_for_window`。
+  从 Dock 打开 Gemini 即可继续，无需重发。等待期间不占用槽位和 UI 锁。
+  在请求超时前未恢复窗口则返回 `timed_out` 和 `window_timeout`。
+
+本轮三个新 MCP 进程分别验证了 6 秒超时、手动恢复和隐藏派发。第一轮未获取 UI 锁，
+第二轮含等待共 49.81 秒，第三轮 25.59 秒且未激活 Gemini。后两轮均返回独立标记和 DONE，
+三个槽位最终均为 idle。
+
+参考 [GeminiDock 的建窗流程](https://github.com/hejingzhouai/geminidock/blob/e0f7c71e9387062ebeb22c651f088eb21c1ef572/ax_helper.swift#L1125-L1140)，
+本机分别试验了“打开应用”菜单和按 PID 投递 `googlegemini://newchat`。
+两次均观察到 Gemini 成为前台应用，因此不自动建窗。
+窗口恢复沿用每个进程一个 AXObserver 的设计，参见
+[AltTab 的观察者注册](https://github.com/lwouis/alt-tab-macos/blob/88e404ca37221a95e5f673a865eed5a96dd0df40/src/window-tracking/AxObserverRegistry.swift#L4-L10)。
+
 尚待实测的项目包括 27.3+ 按应用授权、熄屏与屏保、
 模型切换回滚、真实 CLI/API 认证与锁屏降级。当前没有发布版本或 Tag。

@@ -128,6 +128,11 @@ public actor HybridRouter {
                 do {
                     let beforeQueue = screen()
                     if beforeQueue.confirmedPasswordLock { throw beforeQueue }
+                    try await GeminiUI.shared.waitForHiddenWindow(until: deadline) { [ledger, record] in
+                        var waiting = record
+                        waiting.diagnostic = "waiting_for_window"
+                        try ledger.save(waiting)
+                    }
                     let (slot, delivery) = try await submit(initial, project: project, round: round, model: call.model)
                     lease = slot
                     record.account = slot.account
@@ -172,8 +177,10 @@ public actor HybridRouter {
             record.state = .completed
         } catch {
             record.state = ContinuousClock.now >= deadline || (error as? POSIXError)?.code == .ETIMEDOUT
+                || (error as? UIError) == .windowTimeout
                 ? .timedOut : Task.isCancelled ? .cancelled : .failed
             switch error {
+            case UIError.windowTimeout: record.diagnostic = UIError.windowTimeout.rawValue
             case let failure as AXFailure:
                 record.exit_code = failure.rawValue
                 record.diagnostic = String(describing: failure)

@@ -113,3 +113,25 @@ private func sample(locked: Bool = true, asleep: Bool = true, ui: Bool? = false,
     #expect(Composer.delivery(cleared: false, running: false) == .maybeSent)
     #expect(Composer.delivery(cleared: false, running: true) == .sent)
 }
+
+@Test func hiddenWindowEvents() async throws {
+    let ui = GeminiUI()
+    func events(_ values: AXAppEvent...) -> AsyncStream<AXAppEvent> {
+        AsyncStream { sink in
+            for event in values { sink.yield(event) }
+            sink.finish()
+        }
+    }
+
+    var checks = 0
+    let ready = try await ui.waitForEvent(events(.changed)) {
+        checks += 1
+        return checks == 2
+    }
+    #expect(ready)
+    let expired = try await ui.waitForEvent(events(.layout, .deadline)) { false }
+    #expect(!expired)
+    await #expect(throws: UIError.appClosed) {
+        try await ui.waitForEvent(events(.terminated)) { false }
+    }
+}

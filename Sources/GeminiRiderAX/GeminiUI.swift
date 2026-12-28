@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 
 public enum UIError: String, Error {
+    case windowTimeout = "window_timeout"
     case appClosed, draft, modelRestoreFailed, notReady, noWindow, noComposer, pressFailed, mountMismatch, busy, missingConversation, accountChanged, cannotSend
 }
 
@@ -164,8 +165,29 @@ public actor GeminiUI {
 
     public func events() throws -> AsyncStream<AXAppEvent> { try bind().subscribe() }
 
+    // Closing the last window can leave Gemini hidden with only its menu bar.
+    public func waitForHiddenWindow(until deadline: ContinuousClock.Instant,
+                                    onWait: @Sendable () throws -> Void) async throws {
+        guard let client = NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundle).first,
+              client.isHidden else { return }
+        let events = try bind()
+        guard window == nil else { return }
+        try onWait()
+        let stream = events.subscribe(timeout: ContinuousClock.now.duration(to: deadline))
+        do {
+            guard try await waitForEvent(stream, until: { self.window?.composer != nil }) else {
+                throw UIError.windowTimeout
+            }
+        } catch is CancellationError where ContinuousClock.now >= deadline {
+            throw UIError.windowTimeout
+        }
+    }
+
     private func wait(_ seconds: Double = 2, until ready: () -> Bool) async throws -> Bool {
-        let stream = try bind().subscribe(timeout: .seconds(seconds))
+        try await waitForEvent(bind().subscribe(timeout: .seconds(seconds)), until: ready)
+    }
+
+    func waitForEvent(_ stream: AsyncStream<AXAppEvent>, until ready: () -> Bool) async throws -> Bool {
         if ready() { return true }
         for await event in stream {
             if event == .terminated { throw UIError.appClosed }
