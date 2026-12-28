@@ -43,6 +43,14 @@ private struct Node {
         guard let ref = attr(key), CFGetTypeID(ref) == AXUIElementGetTypeID() else { return nil }
         return Node(element: ref as! AXUIElement)
     }
+    var minimizedWindow: Node? {
+        guard let windows = attr("AXWindows") as? [AXUIElement], windows.count == 1 else { return nil }
+        let window = Node(element: windows[0])
+        guard window.role == "AXWindow", window.string("AXSubrole") == "AXStandardWindow",
+              window.attr("AXMinimized") as? Bool == true,
+              window.attr("AXModal") as? Bool == false else { return nil }
+        return window
+    }
     var role: String { string("AXRole") }
     var id: String { string("AXIdentifier") }
     var label: String { string("AXDescription") }
@@ -82,7 +90,7 @@ private struct Window {
     let content: Node
     let sidebar: Node?
     init?(_ app: Node) {
-        guard let window = app.node("AXMainWindow") else { return nil }
+        guard let window = app.node("AXMainWindow") ?? app.minimizedWindow else { return nil }
         main = window
         let panes = window.find(5) { $0.role == "AXSplitGroup" }?.children.filter { $0.role != "AXSplitter" } ?? []
         sidebar = panes.count > 1 ? panes.first : nil
