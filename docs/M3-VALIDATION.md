@@ -95,5 +95,34 @@ running 后与 60 秒后的进程 TIME、RSS，CPU 百分比为进程累计 CPU 
 窗口恢复沿用每个进程一个 AXObserver 的设计，参见
 [AltTab 的观察者注册](https://github.com/lwouis/alt-tab-macos/blob/88e404ca37221a95e5f673a865eed5a96dd0df40/src/window-tracking/AxObserverRegistry.swift#L4-L10)。
 
+#### 后台建窗验证
+
+区分应用启动与已运行进程的窗口恢复。
+[Osaurus](https://github.com/osaurus-ai/osaurus-macos-use/blob/79b278cad58085344a2235730cee3e2f477d2d07/Sources/osaurus_macos_use/Accessibility.swift#L790-L866)
+对已运行应用等待窗口出现。
+[OpenComputerUse](https://github.com/IAmJSD/OpenComputerUse/blob/c0133f943833cfcfe3d06aa6de694efd86d82800/crates/ocu-macos/src/session.rs#L200-L230)
+可以关闭启动时的激活选项，但按应用路径启动仍可能在检查 PID 后遇到用户退出并重拉客户端。
+
+本机关闭最后一个窗口后，旧 AX 句柄失效。WindowServer 仍报告一个离屏窗口，
+在它的边界内采样九个位置均只命中菜单栏。向原 PID 发送 `kAEOpenApplication`
+没有建窗，发送 `kAEReopenApplication` 则建窗并激活了 Gemini。
+验收以 NSWorkspace 激活事件为准，即使事后恢复前台也计为失败。
+
+| 实机探针 | 观察结果 |
+| --- | --- |
+| `NSWorkspace.OpenConfiguration` 设置 `activates=false`、`hides=true` | 打开已运行的应用和打开新会话 URL 均复用了原 PID，但都触发前台激活 |
+| AX 菜单的发起新对话、最近测试会话、查看所有对话、智能体 | 均创建了主窗口并触发前台激活 |
+| 将 `AXHidden` 设为 false | 无激活，窗口数仍为零。此时再请求重开仍激活应用 |
+| 迷你对话 | 未记录前台应用切换，但显示了输入面板，且无主窗口侧栏可供核验目标会话。切到完整应用时触发激活 |
+
+**⌘W 关闭最后一个窗口后，零抢焦点自动建窗尚未解决。** 以上探针没有接入运行时。需要持续后台派发时，
+用 ⌘H 隐藏或 ⌘M 最小化。若已关闭最后一个窗口，请在任务超时前从 Dock 恢复，
+无需再次提交。只要使用 `app_only`，等待期间不会另选 CLI 或 API。
+
+**零窗口退出保护通过。** 以 600 秒超时发起 `app_only`，等待约 305 秒后用户从
+Dock 退出 Gemini，未打开窗口。等待中的请求随即返回 `app_closed`，同一 MCP 上
+再次派发仍返回 `app_closed`，ping 正常。退出后观察 27.81 秒，157 次进程采样
+和 NSWorkspace 通知均未发现 Gemini 重启。两次请求均未获取 UI 锁。
+
 尚待实测的项目包括 27.3+ 按应用授权、熄屏与屏保、
 模型切换回滚、真实 CLI/API 认证与锁屏降级。当前没有发布版本或 Tag。
