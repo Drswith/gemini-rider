@@ -20,7 +20,7 @@ GeminiRider 是一个面向 macOS 的 CLI 和 MCP 服务器。它让 Claude Code
 ### 一键安装
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Drswith/gemini-rider/v0.1.1/install.sh | /bin/bash
+curl -fsSL https://raw.githubusercontent.com/Drswith/gemini-rider/b3d014655d3fe71f706f728f7f1f36e3a01d39e8/install.sh | /bin/bash
 ```
 
 安装器检查系统和架构，下载 `geminirider-macos-arm64` 与 `SHA256SUMS`，校验散列、签名和版本后再替换 `~/.local/bin/geminirider`。下载或校验失败会保留旧文件。无需 sudo。二进制使用 ad hoc 签名，未经 Apple 公证。
@@ -35,7 +35,7 @@ geminirider --version
 如需指定选项，把一键命令末尾的 `/bin/bash` 换成 `/bin/bash -s --` 并追加参数。例如，只安装命令行程序、跳过桌面授权和宿主配置：
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Drswith/gemini-rider/v0.1.1/install.sh | /bin/bash -s -- --headless --host none
+curl -fsSL https://raw.githubusercontent.com/Drswith/gemini-rider/b3d014655d3fe71f706f728f7f1f36e3a01d39e8/install.sh | /bin/bash -s -- --headless --host none
 ```
 
 | 参数 | 用途 |
