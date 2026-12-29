@@ -206,25 +206,56 @@ public actor GeminiUI {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
     }
 
-    private func chooseModel(_ name: String, conversation: String) async throws {
+    public func models() async throws -> [String] {
+        _ = try bind()
+        guard let w = window else { throw UIError.noWindow }
+        try w.validate()
+        guard !w.busy else { throw UIError.busy }
+        let id = w.chats.first(where: { $0.selected })?.id
+        return try await selectModel(nil, conversation: id)
+    }
+
+    private func restore(_ original: String, conversation: String?) async throws {
+        guard modelName != original else { return }
+        // A cancelled request must still finish restoring the original model.
+        do { _ = try await Task { try await self.cycleModels(original, conversation: conversation) }.value }
+        catch { throw UIError.modelRestoreFailed }
+    }
+
+    private func selectModel(_ name: String?, conversation: String?) async throws -> [String] {
         guard let original = modelName else { throw UIError.notReady }
-        let target = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if original.caseInsensitiveCompare(target) == .orderedSame { return }
+        do { return try await cycleModels(name, conversation: conversation) }
+        catch {
+            try await restore(original, conversation: conversation)
+            throw error
+        }
+    }
+
+    // GeminiDock's Next Model approach avoids presenting a picker. Never continue in a different chat.
+    private func cycleModels(_ name: String?, conversation: String?) async throws -> [String] {
+        guard let original = modelName, !original.isEmpty else { throw UIError.notReady }
+        let target = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        var options = [original]
+        if let target, original.caseInsensitiveCompare(target) == .orderedSame { return options }
         guard let next = app.node("AXMenuBar")?.find(6, {
             ["下一个模型", "Next Model"].contains($0.string("AXTitle"))
-        }) else { throw ModelUnavailable(options: [original]) }
-
-        // The menu command cycles without opening the model picker. A full cycle restores the original.
-        var options = [original]
+        }) else { throw UIError.notReady }
         for _ in 0..<16 {
             try Task.checkCancellation()
-            guard let current = modelName, window?.owns(conversation) == true else { throw UIError.notReady }
+            guard let current = modelName, let w = window, !w.busy,
+                  w.chats.first(where: { $0.selected })?.id == conversation else { throw UIError.notReady }
             AXUIElementPerformAction(next.element, kAXPressAction as CFString)
             _ = try await wait(1.5) { self.modelName.map { $0 != current } == true }
-            guard let selected = modelName else { throw UIError.notReady }
-            if selected.caseInsensitiveCompare(target) == .orderedSame { return }
-            if selected == original { throw ModelUnavailable(options: options) }
-            if !options.contains(selected) { options.append(selected) }
+            guard let selected = modelName, let updated = window,
+                  updated.chats.first(where: { $0.selected })?.id == conversation else { throw UIError.notReady }
+            guard selected != current else { throw UIError.notReady }
+            if selected == original {
+                if target != nil { throw ModelUnavailable(options: options) }
+                return options
+            }
+            if let target, selected.caseInsensitiveCompare(target) == .orderedSame { return options }
+            guard !options.contains(selected) else { throw UIError.modelRestoreFailed }
+            options.append(selected)
         }
         throw UIError.modelRestoreFailed
     }
@@ -282,8 +313,13 @@ public actor GeminiUI {
         }
         guard let selected = window else { throw UIError.notReady }
         try selected.validate(mount)
-        if let model { try await chooseModel(model, conversation: conversation) }
-        return try await send(text, mount: mount, conversation: conversation)
+        let original = modelName
+        if let model { _ = try await selectModel(model, conversation: conversation) }
+        do { return try await send(text, mount: mount, conversation: conversation) }
+        catch {
+            if model != nil, let original { try await restore(original, conversation: conversation) }
+            throw error
+        }
     }
 
     public func prepare(root: URL) async throws -> String {
@@ -315,7 +351,7 @@ public actor GeminiUI {
         let marker = UUID().uuidString
         _ = try await send("GeminiRider \(marker) 初始化任务。只回复 OK，不要读取、修改任何文件。", mount: mount, conversation: nil)
         var created: String?
-        guard try await wait(30, until: {
+        guard try await wait(90, until: {
             guard let w = self.window, let chat = w.chats.first(where: { !before.contains($0.id) && $0.selected }),
                   w.hasChip(mount), !w.busy, w.composer?.attr("AXValue") as? String == "",
                   w.content.find(15, { $0.string("AXValue").contains(marker) || $0.label.contains(marker) }) != nil

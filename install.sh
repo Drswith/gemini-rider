@@ -5,7 +5,7 @@ set -euo pipefail
 fail() { printf 'GeminiRider: %s\n' "$*" >&2; exit 1; }
 
 install_rider() {
-    local version=0.1.1 asset=geminirider-macos-arm64
+    local version=0.1.2 asset=geminirider-macos-arm64
     local base="https://github.com/Drswith/gemini-rider/releases/download/v$version"
     local host=auto headless=no path_update=yes source_dir= file actual expected
     local dir="$HOME/.local/bin" rc= candidate code answer result
@@ -16,13 +16,13 @@ install_rider() {
             --no-path) path_update=no ;;
             --from-dir) source_dir=${2:?missing directory}; shift ;;
             --help|-h)
-                echo 'install.sh [--host auto|none|claude|antigravity|cursor|codex|all] [--headless] [--no-path] [--from-dir DIR]'
+                echo 'install.sh [--host auto|none|claude|antigravity|cursor|codex|opencode|pi|dsh|all] [--headless] [--no-path] [--from-dir DIR]'
                 return ;;
             *) fail "未知选项 $1" ;;
         esac
         shift
     done
-    case "$host" in auto|none|claude|antigravity|cursor|codex|all) ;; *) fail "未知宿主 $host" ;; esac
+    case "$host" in auto|none|claude|antigravity|cursor|codex|opencode|pi|dsh|all) ;; *) fail "未知宿主 $host" ;; esac
     [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || fail '请在 Apple Silicon Mac 上使用原生 arm64 终端'
     local os
     os=$(sw_vers -productVersion)
@@ -77,12 +77,15 @@ install_rider() {
     local failed=
     if [[ $host == auto ]]; then
         echo "正在检测 MCP 宿主。注册时会备份现有配置，并更新全局 Git 忽略规则。"
-        for candidate in claude antigravity cursor codex; do
+        for candidate in claude antigravity cursor codex opencode pi dsh; do
             case "$candidate" in
                 claude) command -v claude >/dev/null || continue ;;
                 antigravity) command -v agy >/dev/null || command -v antigravity >/dev/null ||
                     [[ -d /Applications/Antigravity.app || -d "$HOME/Applications/Antigravity.app" ]] || continue ;;
-                cursor) command -v cursor >/dev/null ||
+                opencode) command -v opencode >/dev/null || [[ -d /Applications/OpenCode.app || -d "$HOME/Applications/OpenCode.app" ]] || continue ;;
+                pi) command -v pi >/dev/null || continue ;;
+                dsh) command -v dsh >/dev/null || [[ -d "/Applications/DeepSeek Harness.app" || -d "$HOME/Applications/DeepSeek Harness.app" ]] || continue ;;
+                cursor) command -v cursor >/dev/null || command -v cursor-agent >/dev/null ||
                     [[ -d /Applications/Cursor.app || -d "$HOME/Applications/Cursor.app" ]] || continue ;;
                 codex) command -v codex >/dev/null || continue ;;
             esac
@@ -99,7 +102,7 @@ install_rider() {
     case $code in
         0) echo '辅助功能已授权' ;;
         10)
-            echo "桌面派发需在系统设置 → 隐私与安全性 → 辅助功能中授权 $target"
+            echo "桌面派发需辅助功能权限。请检查系统设置中的宿主、终端或 $target，仅为可信应用授权。"
             if [[ -t 1 ]] && read -r -p '打开设置并在 Finder 中定位程序？[y/N] ' answer </dev/tty &&
                 [[ $answer == [yY] ]]; then
                 open -R "$target"
@@ -115,7 +118,7 @@ install_rider() {
     esac
     if [[ $code == 0 ]]; then
         if [[ $(printf '%s' "$result" | plutil -extract connected_folder_count raw -o - - 2>/dev/null || true) =~ ^[1-9][0-9]*$ ]]; then
-            echo '进入已关联的项目目录，运行 geminirider prepare-pool "$PWD" 准备会话。'
+            echo '已关联目录可直接派发，首次使用会自动准备会话。'
         else
             echo '请在 Gemini.app 登录，并在设置中关联项目文件夹。'
         fi

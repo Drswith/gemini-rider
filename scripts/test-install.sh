@@ -16,22 +16,37 @@ cat > "$sandbox/bin/curl" <<'MOCK'
 #!/bin/bash
 set -eu
 while [[ $1 != https://* ]]; do shift; done
-[[ $1 == https://github.com/Drswith/gemini-rider/releases/download/v0.1.1/* && $2 == -o ]]
+[[ $1 == https://github.com/Drswith/gemini-rider/releases/download/v0.1.2/* && $2 == -o ]]
 cp "$ASSETS/${1##*/}" "$3"
 MOCK
 chmod +x "$sandbox/bin/curl"
-ln -s /usr/bin/true "$sandbox/bin/claude"
+for tool in claude agy cursor opencode pi dsh; do ln -s /usr/bin/true "$sandbox/bin/$tool"; done
 printf '{"mcpServers":{"existing":{"command":"preserve"}}}' > "$HOME/.claude.json"
 for pass in 1 2; do
     /bin/bash -s -- --headless < install.sh > "$sandbox/out"
     grep -q '跳过桌面授权' "$sandbox/out"
     cmp "$target" "$ASSETS/$asset"
 done
-[[ $("$target" --version) == 0.1.1 ]]
+[[ $("$target" --version) == 0.1.2 ]]
+unset GEMINIRIDER_DEFAULT_MODEL
+[[ $("$target" default-model Neon) == Neon ]]
+[[ $("$target" default-model) == Neon ]]
+[[ $(GEMINIRIDER_DEFAULT_MODEL=Carbon "$target" default-model) == Carbon ]]
+[[ -z $("$target" default-model --clear) ]]
+[[ -z $("$target" default-model --clear) ]]
+setting="$HOME/Library/Application Support/GeminiRider/default-model"
+mkdir "$setting"
+if "$target" default-model --clear >/dev/null 2>&1; then exit 1; fi
+[[ -d $setting ]]
+rmdir "$setting"
 [[ $(grep -c '.local/bin' "$HOME/.zshrc") == 1 ]]
 [[ $(grep -c '^\.gemini-task/$' "$XDG_CONFIG_HOME/git/ignore") == 1 ]]
 [[ $(plutil -extract mcpServers.existing.command raw -o - "$HOME/.claude.json") == preserve ]]
 [[ $(plutil -extract mcpServers.geminirider.command raw -o - "$HOME/.claude.json") == "$(cd "$HOME/.local/bin" && pwd -P)/geminirider" ]]
+for config in .cursor/mcp.json .gemini/config/mcp_config.json .config/opencode/opencode.json .pi/agent/mcp.json .dsh/cordis.patch.yml; do
+    grep -q geminirider "$HOME/$config"
+done
+[[ $(grep -c 'id: mcp-geminirider' "$HOME/.dsh/cordis.patch.yml") == 1 ]]
 if "$target" --help | grep -q 'hide-on-close'; then exit 1; fi
 printf '{' > "$HOME/.claude.json"
 if /bin/bash install.sh --host claude --headless >"$sandbox/out" 2>&1; then exit 1; fi

@@ -25,6 +25,35 @@ public actor HybridRouter {
         pool = SlotPoolActor(ledger: ledger)
     }
 
+    // Read on each request so GUI hosts do not need a shell profile or a restart.
+    private static var modelFile: URL {
+        let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
+        return URL(fileURLWithPath: home).appending(path: "Library/Application Support/GeminiRider/default-model")
+    }
+
+    public static var defaultModel: String? {
+        let env = ProcessInfo.processInfo.environment["GEMINIRIDER_DEFAULT_MODEL"]
+        let value = (env ?? (try? String(contentsOf: modelFile, encoding: .utf8)))?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return value == "" ? nil : value
+    }
+
+    public static func setDefaultModel(_ name: String) throws {
+        let file = modelFile
+        if name == "--clear" {
+            guard unlink(file.path) == 0 || errno == ENOENT else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            return
+        }
+        let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, !value.hasPrefix("-"), value.rangeOfCharacter(from: .controlCharacters) == nil
+        else { throw POSIXError(.EINVAL) }
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                               attributes: [.posixPermissions: 0o700])
+        try Data(value.utf8).write(to: file, options: .atomic)
+    }
+
     public func shutdown() async {
         let pending = Array(jobs.values)
         for task in pending { task.cancel() }
@@ -65,6 +94,20 @@ public actor HybridRouter {
                 for await _ in stream { break }
             }
             return try JSONEncoder().encode(["tasks": snapshots(call.taskID)])
+        case .models:
+            let names: [String]
+            do {
+                names = try await ledger.withUILock {
+                    try await ScreenLockSleepSnapshot.withAwakeDisplay { try await GeminiUI.shared.models() }
+                }
+            } catch AXFailure.permissionDenied { throw ToolFailure.permissionDenied }
+            catch UIError.appClosed { throw ToolFailure.closed }
+            catch UIError.modelRestoreFailed { throw ToolFailure.restoreFailed }
+            catch is ScreenLockSleepSnapshot { throw ToolFailure.locked }
+            catch is UIError { throw ToolFailure.modelsUnavailable }
+            return try JSONSerialization.data(withJSONObject: [
+                "models": names, "current": names.first ?? "", "default": Self.defaultModel ?? ""
+            ])
         case .pool:
             let alias = try ConnectedFolders().userAlias
             return try JSONEncoder().encode(["slots": await pool.slots().filter { $0.account == alias }])
@@ -133,7 +176,7 @@ public actor HybridRouter {
                         waiting.diagnostic = "waiting_for_window"
                         try ledger.save(waiting)
                     }
-                    let (slot, delivery) = try await submit(initial, project: project, round: round, model: call.model)
+                    let (slot, delivery) = try await submit(initial, project: project, round: round, model: call.model ?? Self.defaultModel)
                     lease = slot
                     record.account = slot.account
                     record.conversation = slot.id
@@ -180,6 +223,9 @@ public actor HybridRouter {
                 || (error as? UIError) == .windowTimeout
                 ? .timedOut : Task.isCancelled ? .cancelled : .failed
             switch error {
+            case let folder as FolderRequired:
+                record.exit_code = 13
+                record.diagnostic = folder.description
             case UIError.windowTimeout: record.diagnostic = UIError.windowTimeout.rawValue
             case let failure as AXFailure:
                 record.exit_code = failure.rawValue

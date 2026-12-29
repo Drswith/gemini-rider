@@ -4,7 +4,7 @@
 补测试、注释与文档、只读仓内检索可分流。仅传入必要的工作区、文件范围、验收命令和预期产物。
 避免同一文件被两个任务同时修改，不向其他通道传出密钥、个人信息或未获授权的代码。
 
-1. 先用 gemini_pool_status 核对对应账号和挂载目录有空闲槽位。需要建槽时用 prepare-pool。
+1. 直接派发，已授权目录按需自动准备会话。需要指定模型时用 gemini_list_models 获取名称。遇到 folder_not_connected 时转达指引，等待用户授权。
 2. gemini_dispatch 传 project 绝对路径和 prompt，默认 app_only。只有允许切换账号与费用时
    使用 auto_fallback。headless_only 直接使用已配置的 CLI 或 API。
 3. 保存 task_id，继续独立工作。用 gemini_status 查询，必要时传 wait_seconds 等待进度。

@@ -2,6 +2,7 @@ import Foundation
 
 public enum Tool: String, CaseIterable, Sendable {
     case dispatch = "gemini_dispatch", followup = "gemini_followup"
+    case models = "gemini_list_models"
     case status = "gemini_status", pool = "gemini_pool_status"
 
     private var fields: (required: [String], optional: [String]) {
@@ -9,7 +10,7 @@ public enum Tool: String, CaseIterable, Sendable {
         case .dispatch: (["project", "prompt"], ["model", "timeout", "route"])
         case .followup: (["task_id", "prompt"], ["model", "timeout", "route"])
         case .status: ([], ["task_id", "wait_seconds"])
-        case .pool: ([], [])
+        case .pool, .models: ([], [])
         }
     }
 
@@ -27,7 +28,15 @@ public enum Tool: String, CaseIterable, Sendable {
             }
             properties[key] = field
         }
-        return ["name": rawValue, "inputSchema": [
+        let hint: String
+        switch self {
+        case .models: hint = "List Gemini.app models and restore the current selection. No message is sent."
+        case .dispatch: hint = "Dispatch to Gemini. Use an absolute project path. If needed, show the folder connection guidance. Use gemini_status to wait."
+        case .followup: hint = "Continue a completed task on its original conversation."
+        case .pool: hint = "Show managed Gemini conversations for this account."
+        case .status: hint = "Read task state, diagnostics and progress."
+        }
+        return ["name": rawValue, "description": hint, "inputSchema": [
             "type": "object", "required": fields.required, "properties": properties,
             "additionalProperties": false,
         ] as [String: Any]]
@@ -84,6 +93,8 @@ public struct Call: Sendable {
 }
 
 public enum ToolFailure: String, Error {
+    case modelsUnavailable = "models_unavailable", restoreFailed = "model_restore_failed"
+    case permissionDenied = "accessibility_denied", closed = "app_closed", locked = "screen_locked_or_unknown"
     case unavailable = "backend_unavailable", missing = "task_not_found"
     case notComplete = "task_not_completed", invalidDirectory = "invalid_project", conflict = "task_conflict"
 }
@@ -98,7 +109,7 @@ public actor Output {
 }
 
 public struct MCP: Sendable {
-    public static let version = "0.1.1"
+    public static let version = "0.1.2"
     public typealias Handler = @Sendable (Call) async throws -> Data
     private let handle: Handler
 

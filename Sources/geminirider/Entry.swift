@@ -12,9 +12,11 @@ struct Entry {
     geminirider --version
     geminirider mcp
     geminirider status [task_id]
+    geminirider pool_status|list_models
+    geminirider default-model [name|--clear]
     geminirider dispatch|followup [JSON arguments]
     geminirider doctor
-    geminirider setup --host antigravity|claude|codex|cursor|all
+    geminirider setup --host antigravity|claude|codex|cursor|opencode|pi|dsh|all
     geminirider prepare-pool <project>
     """
 
@@ -30,8 +32,13 @@ struct Entry {
         }
         signal(SIGPIPE, SIG_IGN)
         do {
+            if args[0] == "default-model", args.count <= 2 {
+                if args.count == 2 { try HybridRouter.setDefaultModel(args[1]) }
+                print(HybridRouter.defaultModel ?? "")
+                return
+            }
             if args == ["doctor"] {
-                let (data, code) = try HybridRouter.doctor()
+                let (data, code) = try await HybridRouter.doctor()
                 let file = code == 0 ? FileHandle.standardOutput : .standardError
                 try file.write(contentsOf: data + [10])
                 exit(code)

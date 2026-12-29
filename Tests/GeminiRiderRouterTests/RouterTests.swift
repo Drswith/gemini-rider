@@ -166,3 +166,60 @@ private func temp() throws -> URL {
     let pid = try #require(pid_t(raw.trimmingCharacters(in: .newlines)))
     #expect(kill(pid, 0) == -1 && errno == ESRCH)
 }
+
+@Test func restoreManagedAndRetireElastic() async throws {
+    let dir = try temp()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let ledger = try Ledger(path: dir.appending(path: "state").path)
+    let pool = SlotPoolActor(ledger: ledger)
+    try await pool.add(id: "primary", account: "A", root: dir)
+    let first = try await pool.reserve(account: "A", root: dir, task: UUID(), preferred: nil)
+    try await pool.add(id: "extra", account: "A", root: dir, elastic: true)
+    let extra = try await pool.reserve(account: "A", root: dir, task: UUID(), preferred: nil)
+    #expect(extra.id == "extra")
+    try await pool.release(extra, state: "idle")
+    try await pool.release(first, state: "idle")
+    try FileManager.default.removeItem(at: ledger.root.appending(path: "conv_pool.json"))
+    let restored = SlotPoolActor(ledger: ledger)
+    #expect(try await restored.slots().first?.state == "standby")
+    await #expect(throws: PoolError.unprepared) {
+        try await restored.reserve(account: "B", root: dir, task: UUID(), preferred: nil)
+    }
+    await #expect(throws: PoolError.lostAffinity) {
+        try await restored.reserve(account: "A", root: dir.appending(path: "other"), task: UUID(), preferred: "extra")
+    }
+    let next = try await restored.reserve(account: "A", root: dir, task: UUID(), preferred: nil)
+    #expect(next.id == first.id)
+    let follow = try await restored.reserve(account: "A", root: dir, task: UUID(), preferred: extra.id)
+    #expect(follow.id == extra.id)
+}
+
+@Test func additionalHosts() throws {
+    let dir = try temp()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let tool = "/tools with spaces/geminirider"
+    for (host, path, existing) in [
+        (Host.opencode, ".config/opencode/opencode.json", #"{"mcp":{"servers":{"existing":{}}}}"#),
+        (.pi, ".pi/agent/mcp.json", #"{"mcpServers":{"existing":{}}}"#),
+        (.dsh, ".dsh/cordis.patch.yml", "- id: existing\n  config: {}\n")
+    ] {
+        let file = dir.appending(path: path)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(existing.utf8).write(to: file)
+        try host.install(executable: tool, home: dir)
+        let first = try String(contentsOf: file, encoding: .utf8)
+        #expect(first.contains("existing") && first.contains(tool))
+        try host.install(executable: tool, home: dir)
+        #expect(try String(contentsOf: file, encoding: .utf8) == first)
+        if host == .dsh {
+            #expect(first.contains("dsh-mcp-client"))
+        } else {
+            let root = try #require(JSONSerialization.jsonObject(with: Data(first.utf8)) as? [String: Any])
+            let section = root["mcp"] as? [String: Any]
+            let servers = (section?["servers"] ?? root["mcpServers"]) as? [String: Any]
+            let entry = try #require(servers?["geminirider"] as? [String: Any])
+            if host == .opencode { #expect(entry["command"] as? [String] == [tool, "mcp"]) }
+            if host == .pi { #expect(entry["exposure"] as? String == "direct") }
+        }
+    }
+}

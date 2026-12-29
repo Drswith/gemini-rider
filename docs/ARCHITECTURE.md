@@ -15,7 +15,7 @@ IOKit/pwr_mgt、Darwin。无需 Python 或第三方运行库。
 | GeminiRiderAX | Core | AXUIElement、AXObserver、授权、锁屏、账号 |
 | GeminiRiderFS | Core | 文件 IPC、目录和文件两级 kqueue |
 | GeminiRiderRouter | Core、AX、FS | SlotPoolActor 管理租约，HybridRouter 选择通道 |
-| geminirider | Core、Router | mcp、dispatch、followup、status、prepare-pool、doctor、setup |
+| geminirider | Core、Router | mcp、dispatch、followup、status、list_models、prepare-pool、doctor、setup |
 
 表内省略 GeminiRider 前缀。构建、宿主注册与验证方法见 [M3 验收步骤](M3-VALIDATION.md)。
 
@@ -37,11 +37,22 @@ wait_seconds 为非负整数秒（默认 0）。route 枚举见下节。
 | gemini_dispatch | project, prompt | model, timeout, route | 新任务快照 |
 | gemini_followup | task_id, prompt | model, timeout, route | 同一 task_id 递增 sequence，继承原目录与会话 |
 | gemini_status | 无 | task_id, wait_seconds | tasks 数组，省略 ID 列出全部，指定时最多等待给定秒数 |
+| gemini_list_models | 无 | 无 | 当前、候选与默认桌面模型 |
 | gemini_pool_status | 无 | 无 | slots 数组，包含槽位 ID、挂载目录、租用状态 |
 
 工具结果使用 content 中的 text 块承载 JSON，业务失败设 isError=true 并返回 error。
 快照字段为 task_id、state、pid、channel、project、diagnostic。execution_backend 标明实际通道，fallback_reason 记录降级原因，progress、bytes、last_growth 返回本轮末尾至多 8 KiB 的文本、累计字节数与最近增长时间。派发与追问在受理后
 返回 ID，生成不占用请求读取循环。timeout 是执行期限，等待查询超时仅返回最新快照。
+
+## v0.1.2 受管会话与模型
+
+AppDispatch 在同一跨进程 UI 锁中完成预留、必要时建槽和派发。只允许新任务建槽，追问必须命中原 ID。
+账号和规范化目录共同限定复用范围。默认状态目录的持久副本为 `~/Library/Application Support/GeminiRider/managed-conversations.json`。
+指定 GEMINIRIDER_STATE_DIR 时副本与池文件同目录，供隔离部署使用。只有池文件缺失才读取副本，损坏时报错。
+扩展会话完成后转为 standby，不删除用户数据。模型枚举与派发共用同一锁，切换前后检查会话，异常时尝试恢复。
+
+参考 GeminiDock 的[复用与菜单策略](https://github.com/hejingzhouai/geminidock/blob/e0f7c71e9387062ebeb22c651f088eb21c1ef572/ax_helper.swift)。
+本项目用受管 ID 限制复用，不扫描任意私人会话。新建会话仅在已有窗口内操作已授权目录，目录菜单可能短暂可见。
 
 ## 路由与安全边界
 

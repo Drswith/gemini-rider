@@ -16,8 +16,10 @@ private func request(_ tool: String, _ args: String, id: Int = 1) -> String {
     #expect(notification == nil)
     let list = try await response(#"{"jsonrpc":"2.0","method":"tools/list","id":"list"}"#)
     let tools = (list["result"] as? [String: Any])?["tools"] as? [[String: Any]]
-    #expect(tools?.count == 4)
+    #expect(tools?.count == 5)
+    #expect(tools?.contains { $0["name"] as? String == "gemini_list_models" } == true)
     for line in [
+        request("list_models", #"{"model":"x"}"#),
         request("dispatch", "{}"),
         request("dispatch", #"{"project":"/tmp","prompt":" ","model":null}"#),
         request("dispatch", #"{"project":"/tmp","prompt":"x","route":"bad"}"#),
@@ -33,6 +35,7 @@ private func request(_ tool: String, _ args: String, id: Int = 1) -> String {
     }
     for line in [
         request("dispatch", #"{"project":"/tmp","prompt":"x","timeout":null,"model":null}"#),
+        request("list_models", "{}"),
         request("status", #"{"task_id":null,"wait_seconds":null}"#),
     ] {
         let result = try await response(line)
