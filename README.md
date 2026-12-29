@@ -152,6 +152,19 @@ cat ".gemini-task/$task_id/result.md"
 
 MCP 派发和追问会先返回任务 ID。保持连接，在同一连接上用 `gemini_status` 查询；可设置 `wait_seconds` 等待进度变化。关闭 MCP 进程会取消其活动任务。CLI 可用 `geminirider status` 查看全部任务。
 
+### Antigravity Desktop 与 CLI
+
+Desktop 与 CLI 共用上表中的用户配置。Desktop 在新会话中可逐次批准工具调用。
+使用 `agy -p` 非交互运行时，默认权限可能拒绝 MCP 请求，即使进程退出码为 0。
+以下示例只给本次命令授权派发和状态查询。请在已关联的临时目录中运行，先准备一个空闲会话。
+
+```sh
+agy --settings '{"permissions":{"allow":["mcp(geminirider/gemini_dispatch)","mcp(geminirider/gemini_status)"]}}' \
+  -p "仅调用 geminirider。用 gemini_dispatch 向项目 $PWD 派发一次任务，要求仅返回 OK。用 gemini_status 等待完成，报告 task_id 和最终状态。"
+```
+
+用 `geminirider status <task_id>` 核对状态，并检查项目下的结果文件。
+
 ## 选择执行通道
 
 `dispatch` 和 `followup` 接受可选的 `route`。默认超时 `timeout` 为 600 秒。

@@ -40,7 +40,23 @@ fi
 MCP 配置合并、PATH 和 Git 忽略规则、失败时保留旧文件及离线安装。
 本机验证通过 19 项 Swift 测试，发行二进制响应 MCP initialize 和 ping，版本为 0.1.1。
 已确认旧登录项禁用、服务卸载且无监听进程。未重新登录或实按快捷键。
-线上下载须在发布后另行核对。
+
+发布标签 `dcce89a`。首次在隔离 HOME 测试时，本机 Codex 包装脚本依赖原 HOME 中的 mise，
+启动失败。安装器在 Bash 3.2 下也未能正确打印中文错误，已在 `b3d0146` 修正并加入回归测试。
+README 与 Release 说明固定到修正后的脚本。改用真实 Codex 可执行文件后，在全新 HOME
+通过线上安装，四种宿主配置均成功。下载的脚本和二进制分别与本地对应文件逐字节一致。
+arm64 文件共 623952 字节，SHA256 为
+`7ca4ba49101dcf364529851baf9247ca9ebbb2240ad348bf58d22fc4049e578a`。
+
+实机只注册 Claude Code 与 Antigravity。Claude Code 2.1.358 和 Antigravity Desktop
+2.43.1 在各自的临时目录通过 MCP 调用 `gemini_dispatch` 和 `gemini_status`，
+均走 `app_only`，同一槽位依次完成两个任务。桌面端另调用 `gemini_pool_status`，
+各工具按次授权。两份 result.md 分别匹配指定文本及 DONE。
+
+Antigravity CLI 1.6.4 的非交互模式首次因缺少 MCP 许可而拒绝调用，退出码仍为 0。
+按 README 示例使用仅本次有效的两个工具许可后，第三个独立目录复用同一槽位完成派发与查询。
+三次任务 ID 各异，状态均为 completed，后端均为 gemini_app，逐份核对结果和 DONE，
+最终槽位 idle。未重测 followup、真实锁屏或 Cursor、Codex 的模型调用。
 
 ## 宿主与配置
 
