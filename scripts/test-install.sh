@@ -1,0 +1,47 @@
+#!/bin/bash
+# Run after scripts/package.sh. No network, real host configuration or GUI prompts.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+sandbox=$(mktemp -d)
+trap 'rm -rf -- "$sandbox"' EXIT
+export HOME="$sandbox/test home" SHELL=/bin/zsh PATH="$sandbox/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export XDG_CONFIG_HOME="$HOME/.config" CODEX_HOME="$HOME/.codex" ZDOTDIR="$HOME"
+export GIT_CONFIG_GLOBAL="$HOME/.gitconfig" GEMINIRIDER_STATE_DIR="$HOME/state"
+export ASSETS="$sandbox/assets"
+mkdir -p "$HOME" "$sandbox/bin"
+cp -R .build/dist "$ASSETS"
+asset=geminirider-macos-arm64
+target="$HOME/.local/bin/geminirider"
+cat > "$sandbox/bin/curl" <<'MOCK'
+#!/bin/bash
+set -eu
+while [[ $1 != https://* ]]; do shift; done
+[[ $1 == https://github.com/Drswith/gemini-rider/releases/download/v0.1.1/* && $2 == -o ]]
+cp "$ASSETS/${1##*/}" "$3"
+MOCK
+chmod +x "$sandbox/bin/curl"
+ln -s /usr/bin/true "$sandbox/bin/claude"
+printf '{"mcpServers":{"existing":{"command":"preserve"}}}' > "$HOME/.claude.json"
+for pass in 1 2; do
+    /bin/bash -s -- --headless < install.sh > "$sandbox/out"
+    grep -q '跳过桌面授权' "$sandbox/out"
+    cmp "$target" "$ASSETS/$asset"
+done
+[[ $("$target" --version) == 0.1.1 ]]
+[[ $(grep -c '.local/bin' "$HOME/.zshrc") == 1 ]]
+[[ $(grep -c '^\.gemini-task/$' "$XDG_CONFIG_HOME/git/ignore") == 1 ]]
+[[ $(plutil -extract mcpServers.existing.command raw -o - "$HOME/.claude.json") == preserve ]]
+[[ $(plutil -extract mcpServers.geminirider.command raw -o - "$HOME/.claude.json") == "$(cd "$HOME/.local/bin" && pwd -P)/geminirider" ]]
+if "$target" --help | grep -q 'hide-on-close'; then exit 1; fi
+printf 'old version' > "$target"
+printf 'damage' >> "$ASSETS/$asset"
+if /bin/bash install.sh --headless >"$sandbox/out" 2>&1; then exit 1; fi
+grep -q SHA256 "$sandbox/out"
+[[ $(cat "$target") == 'old version' ]]
+rm "$ASSETS/$asset"
+if /bin/bash install.sh --headless >"$sandbox/out" 2>&1; then exit 1; fi
+[[ $(cat "$target") == 'old version' ]]
+[[ -z $(find "$HOME/.local/bin" -name '.geminirider.*') ]]
+/bin/bash install.sh --from-dir .build/dist --no-path --host none > "$sandbox/out"
+cmp "$target" ".build/dist/$asset"
+echo 'Installer smoke checks passed'

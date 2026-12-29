@@ -1,6 +1,5 @@
 import Foundation
 import GeminiRiderCore
-import GeminiRiderAX
 import GeminiRiderRouter
 
 #if !arch(arm64)
@@ -10,27 +9,27 @@ import GeminiRiderRouter
 @main
 struct Entry {
     static let usage = """
+    geminirider --version
     geminirider mcp
     geminirider status [task_id]
     geminirider dispatch|followup [JSON arguments]
     geminirider doctor
-    geminirider hide-on-close
     geminirider setup --host antigravity|claude|codex|cursor|all
     geminirider prepare-pool <project>
     """
 
     static func main() async {
         let args = Array(CommandLine.arguments.dropFirst())
+        if args == ["--version"] {
+            print(MCP.version)
+            return
+        }
         if args.isEmpty || args == ["--help"] {
             print(usage)
             return
         }
         signal(SIGPIPE, SIG_IGN)
         do {
-            if args == ["hide-on-close"] {
-                try HideOnClose.run()
-                return
-            }
             if args == ["doctor"] {
                 let (data, code) = try HybridRouter.doctor()
                 let file = code == 0 ? FileHandle.standardOutput : .standardError

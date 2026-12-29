@@ -12,7 +12,7 @@ let package = Package(
         .target(name: "GeminiRiderRouter", dependencies: [
             "GeminiRiderCore", "GeminiRiderAX", "GeminiRiderFS",
         ]),
-        .executableTarget(name: "geminirider", dependencies: ["GeminiRiderCore", "GeminiRiderAX", "GeminiRiderRouter"]),
+        .executableTarget(name: "geminirider", dependencies: ["GeminiRiderCore", "GeminiRiderRouter"]),
         .testTarget(name: "GeminiRiderCoreTests", dependencies: ["GeminiRiderCore"]),
         .testTarget(name: "GeminiRiderAXTests", dependencies: ["GeminiRiderAX"]),
         .testTarget(name: "GeminiRiderRouterTests", dependencies: ["GeminiRiderRouter", "GeminiRiderCore", "GeminiRiderAX", "GeminiRiderFS"]),

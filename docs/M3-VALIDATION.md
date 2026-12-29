@@ -18,42 +18,35 @@ project 使用当前 Gemini 账号已关联的目录或其子目录。prepare-po
 CLI dispatch 和 followup 接受一个 JSON 参数并等到结束。MCP 立即返回 task_id，
 通过同连接 gemini_status 的 wait_seconds 等待进度，进程退出时取消活动任务。
 
-## 可选的 Gemini ⌘W 隐藏
+## 迁移旧登录项
 
-在关闭窗口前运行 `"$bin" hide-on-close`，按 Ctrl+C 停止。已有登录项时无需
-再开一份。监听器只在 Gemini 位于前台且唯一的普通主窗口获得焦点时处理 ⌘W。
-多窗口、对话框、⌘Q 和其他应用沿用原行为。点击关闭按钮仍可能进入零窗口等待。
-
-当前用户的登录项运行 `~/Library/Application Support/GeminiRider/geminirider hide-on-close`，
-需要在「隐私与安全性 → 辅助功能」中允许该可执行文件。登录项不依赖终端或 MCP。
-更新二进制后需要重新验证授权。单独停用并立即停止：
+v0.1.1 不包含快捷键监听器，不注册任何登录项。只有曾安装以下 v0.1.0
+用户服务的机器才需要此步骤。停用后保留原配置文件，系统不会在下次登录时加载它。
 
 ```sh
 domain="gui/$(id -u)"
 label=com.drswith.geminirider.hide-on-close
 launchctl disable "$domain/$label"
-launchctl bootout "$domain/$label"
+if launchctl print "$domain/$label" >/dev/null 2>&1; then
+  launchctl bootout "$domain/$label"
+fi
 ```
 
-重新启用已安装的登录项：
+## v0.1.1 安装与分发验证
 
-```sh
-domain="gui/$(id -u)"
-label=com.drswith.geminirider.hide-on-close
-launchctl enable "$domain/$label"
-launchctl bootstrap "$domain" "$HOME/Library/LaunchAgents/$label.plist"
-launchctl print "$domain/$label"
-```
-
-验收时只保留一个普通主窗口，按 ⌘W，确认应用隐藏且 AXWindows 仍为 1。
-再从 Dock 恢复，打开设置窗口，按 ⌘W 应只关闭设置。确认其他应用正常处理
-⌘W，Gemini 的 ⌘Q 仍退出，监听器等到用户手动启动后再绑定新 PID。
+`scripts/package.sh` 在 `.build/dist/` 生成独立的 arm64 可执行文件和
+`SHA256SUMS`。LICENSE 与 NOTICE 编入 Mach-O。发布时仅上传这两个产物。
+`scripts/test-install.sh` 使用临时 HOME、模拟下载和真实二进制，检查重复安装、
+MCP 配置合并、PATH 和 Git 忽略规则、失败时保留旧文件及离线安装。
+本机验证通过 19 项 Swift 测试，发行二进制响应 MCP initialize 和 ping，版本为 0.1.1。
+已确认旧登录项禁用、服务卸载且无监听进程。未重新登录或实按快捷键。
+线上下载须在发布后另行核对。
 
 ## 宿主与配置
 
 `"$bin" setup --host claude` 的 host 可替换为 antigravity、cursor、codex 或 all。
 命令同时检查全局 core.excludesFile 或 XDG Git ignore 并追加缺失的 .gemini-task/。
-仅在显式运行 setup 时写入。先保存带 UUID 的备份，配置不可解析时保留原件并报错。
+安装器默认调用 setup。指定 --host none 可跳过配置写入。先保存带 UUID 的备份，配置不可解析时保留原件并报错。
 Codex 需要 PATH 中有 codex，调用其 mcp add 在临时 CODEX_HOME 校验并更新 TOML。
 多宿主逐个安装，后续失败时先前完成的配置仍然生效。
 

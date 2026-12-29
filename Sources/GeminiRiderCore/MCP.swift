@@ -98,6 +98,7 @@ public actor Output {
 }
 
 public struct MCP: Sendable {
+    public static let version = "0.1.1"
     public typealias Handler = @Sendable (Call) async throws -> Data
     private let handle: Handler
 
@@ -137,7 +138,7 @@ public struct MCP: Sendable {
             let requested = params["protocolVersion"] as? String ?? ""
             result = ["protocolVersion": versions.contains(requested) ? requested : versions[0],
                       "capabilities": ["tools": [String: String]()],
-                      "serverInfo": ["name": "geminirider", "version": "0.1.0"]]
+                      "serverInfo": ["name": "geminirider", "version": MCP.version]]
         case "ping": result = [:]
         case "tools/list": result = ["tools": Tool.allCases.map(\.schema)]
         case "tools/call":
