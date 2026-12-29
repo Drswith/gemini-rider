@@ -91,7 +91,7 @@ install_rider() {
     elif [[ $host != none ]]; then
         "$target" setup --host "$host" >/dev/null && echo "已注册 MCP：$host" || failed="$host"
     fi
-    [[ -z $failed ]] || fail "程序已安装，以下宿主配置失败：$failed。请检查 Git 和宿主配置后重试 setup"
+    [[ -z $failed ]] || fail "程序已安装，以下宿主配置失败：${failed}。请检查 Git 和宿主配置后重试 setup"
 
     [[ $headless == no ]] || { echo '已跳过桌面授权检查，调用时请指定 headless_only'; return; }
     code=0
@@ -111,7 +111,7 @@ install_rider() {
                 fi
             fi ;;
         11) echo '请解锁后运行 geminirider doctor 复检' ;;
-        *) fail "程序已安装，doctor 检查失败（$code）" ;;
+        *) fail "程序已安装，doctor 检查失败（${code}）" ;;
     esac
     if [[ $code == 0 ]]; then
         if [[ $(printf '%s' "$result" | plutil -extract connected_folder_count raw -o - - 2>/dev/null || true) =~ ^[1-9][0-9]*$ ]]; then

@@ -33,6 +33,10 @@ done
 [[ $(plutil -extract mcpServers.existing.command raw -o - "$HOME/.claude.json") == preserve ]]
 [[ $(plutil -extract mcpServers.geminirider.command raw -o - "$HOME/.claude.json") == "$(cd "$HOME/.local/bin" && pwd -P)/geminirider" ]]
 if "$target" --help | grep -q 'hide-on-close'; then exit 1; fi
+printf '{' > "$HOME/.claude.json"
+if /bin/bash install.sh --host claude --headless >"$sandbox/out" 2>&1; then exit 1; fi
+grep -q '配置失败：claude。' "$sandbox/out"
+[[ $(cat "$HOME/.claude.json") == '{' ]]
 printf 'old version' > "$target"
 printf 'damage' >> "$ASSETS/$asset"
 if /bin/bash install.sh --headless >"$sandbox/out" 2>&1; then exit 1; fi
