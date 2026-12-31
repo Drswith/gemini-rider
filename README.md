@@ -4,7 +4,7 @@ GeminiRider 是一个面向 macOS 的 CLI 和 MCP 服务器。它让 Claude Code
 
 默认使用已登录的 Gemini.app。GeminiRider 通过 macOS 辅助功能操作会话，通过项目内的文件收取结果。桌面派发不需要 API Key，也不使用剪贴板。多个任务依次提交到不同会话，提交后可以并行执行。
 
-[下载 v0.1.2](https://github.com/Drswith/gemini-rider/releases/tag/v0.1.2) · [首次派发](#首次派发) · [配置 MCP 宿主](#配置-mcp-宿主) · [常见问题](#常见问题)
+[下载 v0.1.3](https://github.com/Drswith/gemini-rider/releases/tag/v0.1.3) · [首次派发](#首次派发) · [配置 MCP 宿主](#配置-mcp-宿主) · [常见问题](#常见问题)
 
 ## 系统要求
 
@@ -19,10 +19,10 @@ GeminiRider 是一个面向 macOS 的 CLI 和 MCP 服务器。它让 Claude Code
 
 ### 一键安装
 
-以下命令安装或升级至 **v0.1.2**。升级后重载宿主的 MCP 服务，确保已有进程使用新版本。
+以下命令安装或升级至 **v0.1.3**。升级后重载宿主的 MCP 服务，确保已有进程使用新版本。
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Drswith/gemini-rider/v0.1.2/install.sh | /bin/bash
+curl -fsSL https://raw.githubusercontent.com/Drswith/gemini-rider/v0.1.3/install.sh | /bin/bash
 ```
 
 安装器检查系统和架构，下载 `geminirider-macos-arm64` 与 `SHA256SUMS`，校验散列、签名和版本后再替换 `~/.local/bin/geminirider`。下载或校验失败会保留旧文件。无需 sudo。二进制使用 ad hoc 签名，未经 Apple 公证。
@@ -37,12 +37,12 @@ geminirider --version
 如需指定选项，把一键命令末尾的 `/bin/bash` 换成 `/bin/bash -s --` 并追加参数。例如，只安装命令行程序、跳过桌面授权和宿主配置：
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Drswith/gemini-rider/v0.1.2/install.sh | /bin/bash -s -- --headless --host none
+curl -fsSL https://raw.githubusercontent.com/Drswith/gemini-rider/v0.1.3/install.sh | /bin/bash -s -- --headless --host none
 ```
 
 | 参数 | 用途 |
 | --- | --- |
-| `--host claude` | 仅注册指定宿主。也支持 `antigravity`、`cursor`、`codex`、`opencode`、`pi`、`dsh`（后三项需 v0.1.2）、`all`、`auto`（默认）和 `none`（跳过注册和 Git 配置） |
+| `--host claude` | 仅注册指定宿主。也支持 `antigravity`、`cursor`、`codex`、`opencode`、`pi`、`dsh`（后三项需 v0.1.2 或更高版本）、`all`、`auto`（默认）和 `none`（跳过注册和 Git 配置） |
 | `--headless` | 跳过桌面权限引导。调用时仍需显式指定 `route: headless_only` |
 | `--no-path` | 不修改 Shell 启动文件 |
 | `--from-dir DIR` | 从本地目录读取二进制和校验文件，适合离线安装 |
@@ -80,7 +80,7 @@ geminirider doctor
 
 在已配置的宿主中打开项目，直接说「用 GeminiRider 审查当前项目的 README，先列出需要修正的地方」。如需查看模型，先说「调用 gemini_list_models 列出可选模型」。不要求特定的 @ 语法。
 
-首次使用某个已关联目录时，v0.1.2 自动创建任务会话，发送一条仅要求回复 OK 的真实预热请求，确认就绪再交付任务。Gemini 可能短暂显示目录菜单。预热消耗一次调用，首次任务请预留时间。v0.1.1 仍须先在项目根目录运行 `geminirider prepare-pool "$PWD"`。
+首次使用某个已关联目录时，v0.1.2 起会自动创建任务会话，发送一条仅要求回复 OK 的真实预热请求，确认就绪再交付任务。Gemini 可能短暂显示目录菜单。预热消耗一次调用，首次任务请预留时间。v0.1.1 仍须先在项目根目录运行 `geminirider prepare-pool "$PWD"`。
 
 - 关联父目录一次即可供其下子项目共用。授权会覆盖该父目录内其他内容，请选择可信范围。多个授权目录重叠时使用最具体的目录。
 - 未关联时，查看任务 `diagnostic` 中的 `folder_not_connected` 指引，手动授权后重新派发。程序不会替你授权、创建应用窗口或重启 Gemini。

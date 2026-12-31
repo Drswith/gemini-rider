@@ -16,7 +16,7 @@ cat > "$sandbox/bin/curl" <<'MOCK'
 #!/bin/bash
 set -eu
 while [[ $1 != https://* ]]; do shift; done
-[[ $1 == https://github.com/Drswith/gemini-rider/releases/download/v0.1.2/* && $2 == -o ]]
+[[ $1 == https://github.com/Drswith/gemini-rider/releases/download/v0.1.3/* && $2 == -o ]]
 cp "$ASSETS/${1##*/}" "$3"
 MOCK
 chmod +x "$sandbox/bin/curl"
@@ -27,7 +27,7 @@ for pass in 1 2; do
     grep -q '跳过桌面授权' "$sandbox/out"
     cmp "$target" "$ASSETS/$asset"
 done
-[[ $("$target" --version) == 0.1.2 ]]
+[[ $("$target" --version) == 0.1.3 ]]
 unset GEMINIRIDER_DEFAULT_MODEL
 [[ $("$target" default-model Neon) == Neon ]]
 [[ $("$target" default-model) == Neon ]]

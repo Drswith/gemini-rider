@@ -23,8 +23,16 @@ public enum Tool: String, CaseIterable, Sendable {
                 field = ["type": "integer", "minimum": key == "timeout" ? 1 : 0]
             case "route": field["enum"] = Route.allCases.map(\.rawValue)
             case "task_id": field["format"] = "uuid"
-            case "project": field["pattern"] = "^/"
-            default: field["pattern"] = "\\S"
+            // Some tool generators treat JSON Schema patterns as full matches.
+            // Keep path and whitespace checks in validate(_:) below.
+            default:
+                field["minLength"] = 1
+                switch key {
+                case "project": field["description"] = "Full absolute project directory path, starting with /."
+                case "prompt": field["description"] = "Complete nonblank instruction for this round. Preserve the full text verbatim."
+                case "model": field["description"] = "Full model name as returned by gemini_list_models."
+                default: break
+                }
             }
             properties[key] = field
         }
@@ -109,7 +117,7 @@ public actor Output {
 }
 
 public struct MCP: Sendable {
-    public static let version = "0.1.2"
+    public static let version = "0.1.3"
     public typealias Handler = @Sendable (Call) async throws -> Data
     private let handle: Handler
 

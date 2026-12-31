@@ -5,7 +5,7 @@ set -euo pipefail
 fail() { printf 'GeminiRider: %s\n' "$*" >&2; exit 1; }
 
 install_rider() {
-    local version=0.1.2 asset=geminirider-macos-arm64
+    local version=0.1.3 asset=geminirider-macos-arm64
     local base="https://github.com/Drswith/gemini-rider/releases/download/v$version"
     local host=auto headless=no path_update=yes source_dir= file actual expected
     local dir="$HOME/.local/bin" rc= candidate code answer result

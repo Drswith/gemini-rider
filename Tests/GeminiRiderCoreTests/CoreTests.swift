@@ -6,6 +6,26 @@ private func request(_ tool: String, _ args: String, id: Int = 1) -> String {
     #"{"jsonrpc":"2.0","id":\#(id),"method":"tools/call","params":{"name":"gemini_\#(tool)","arguments":\#(args)}}"#
 }
 
+@Test func textSchemaAndValidation() throws {
+    for tool in [Tool.dispatch, .followup] {
+        let schema = try #require(tool.schema["inputSchema"] as? [String: Any])
+        let fields = try #require(schema["properties"] as? [String: [String: Any]])
+        for key in tool == .dispatch ? ["project", "prompt", "model"] : ["prompt", "model"] {
+            let field = try #require(fields[key])
+            #expect(field["pattern"] == nil)
+            #expect(field["minLength"] as? Int == 1)
+            #expect(field["description"] as? String != nil)
+        }
+    }
+    let path = "/tmp/项目 with spaces"
+    let prompt = "  第一行\nReturn exactly R13-B.  "
+    let dispatch = try #require(Call(tool: .dispatch, arguments: ["project": path, "prompt": prompt]))
+    #expect(dispatch.project == path)
+    #expect(dispatch.prompt == prompt)
+    let follow = try #require(Call(tool: .followup, arguments: ["task_id": UUID().uuidString, "prompt": prompt]))
+    #expect(follow.prompt == prompt)
+}
+
 @Test func protocolContract() async throws {
     let server = MCP { _ in Data("{}".utf8) }
     func response(_ line: String) async throws -> [String: Any] {
@@ -21,6 +41,10 @@ private func request(_ tool: String, _ args: String, id: Int = 1) -> String {
     for line in [
         request("list_models", #"{"model":"x"}"#),
         request("dispatch", "{}"),
+        request("dispatch", #"{"project":"relative/path","prompt":"x"}"#),
+        request("dispatch", #"{"project":"/tmp\u0000bad","prompt":"x"}"#),
+        request("dispatch", #"{"project":"/tmp","prompt":"x","model":" "}"#),
+        request("followup", #"{"task_id":"\#(UUID().uuidString)","prompt":" \n\t"}"#),
         request("dispatch", #"{"project":"/tmp","prompt":" ","model":null}"#),
         request("dispatch", #"{"project":"/tmp","prompt":"x","route":"bad"}"#),
         request("followup", #"{"task_id":null,"prompt":"x"}"#),
