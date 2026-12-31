@@ -21,7 +21,7 @@ public enum Tool: String, CaseIterable, Sendable {
             switch key {
             case "timeout", "wait_seconds":
                 field = ["type": "integer", "minimum": key == "timeout" ? 1 : 0]
-            case "route": field["enum"] = Route.allCases.map(\.rawValue)
+            case "route": field["enum"] = ["app_only"]
             case "task_id": field["format"] = "uuid"
             // Some tool generators treat JSON Schema patterns as full matches.
             // Keep path and whitespace checks in validate(_:) below.
@@ -61,7 +61,7 @@ public enum Tool: String, CaseIterable, Sendable {
                 guard isNumber(value), let n = value as? Int, n >= (key == "timeout" ? 1 : 0)
                 else { return false }
             case "route":
-                guard let s = value as? String, Route(rawValue: s) != nil else { return false }
+                guard value as? String == "app_only" else { return false }
             case "task_id":
                 guard let s = value as? String, s.utf8.count == 36, UUID(uuidString: s) != nil
                 else { return false }
@@ -85,7 +85,6 @@ public struct Call: Sendable {
     public let taskID: UUID?
     public let project, prompt, model: String?
     public let timeout, waitSeconds: Int
-    public let route: Route
 
     public init?(tool: Tool, arguments args: [String: Any]) {
         guard tool.validate(args) else { return nil }
@@ -96,14 +95,13 @@ public struct Call: Sendable {
         model = args["model"] as? String
         timeout = args["timeout"] as? Int ?? 600
         waitSeconds = args["wait_seconds"] as? Int ?? 0
-        route = (args["route"] as? String).flatMap(Route.init(rawValue:)) ?? .appOnly
     }
 }
 
 public enum ToolFailure: String, Error {
     case modelsUnavailable = "models_unavailable", restoreFailed = "model_restore_failed"
     case permissionDenied = "accessibility_denied", closed = "app_closed", locked = "screen_locked_or_unknown"
-    case unavailable = "backend_unavailable", missing = "task_not_found"
+    case missing = "task_not_found"
     case notComplete = "task_not_completed", invalidDirectory = "invalid_project", conflict = "task_conflict"
 }
 
@@ -117,7 +115,7 @@ public actor Output {
 }
 
 public struct MCP: Sendable {
-    public static let version = "0.1.3"
+    public static let version = "0.1.4"
     public typealias Handler = @Sendable (Call) async throws -> Data
     private let handle: Handler
 

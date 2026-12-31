@@ -12,30 +12,6 @@ private func temp() throws -> URL {
     return url
 }
 
-@Test func routes() throws {
-    let configured = Headless(environment: ["GEMINI_API_KEY": "mock"])
-    for route in Route.allCases {
-        for previous: Backend? in [nil, .app, .api] {
-            let choice = RouteDecision(policy: route, previous: previous, headless: configured)
-            let useApp = route == .appOnly || (route == .autoFallback && previous != .api)
-            #expect(choice.attemptApp == useApp)
-            #expect(try choice.select(after: nil) == (useApp ? .app : .api))
-            for reason in [Fallback.full, .locked, .closed] {
-                if route == .appOnly {
-                    #expect(throws: reason) { try choice.select(after: reason) }
-                } else {
-                    #expect(try choice.select(after: reason) == .api)
-                }
-            }
-        }
-    }
-    let none = RouteDecision(policy: .autoFallback, previous: nil, headless: Headless(environment: [:]))
-    #expect(throws: ToolFailure.unavailable) { try none.select(after: .locked) }
-    let response = #"{"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"ok"}]}}]}"#
-    #expect(try Headless.parse(Data(response.utf8)) == "ok")
-    #expect(throws: POSIXError.self) { try Headless.parse(Data("{}".utf8)) }
-}
-
 @Test func leaseAndQuit() async throws {
     let dir = try temp()
     defer { try? FileManager.default.removeItem(at: dir) }
@@ -64,35 +40,6 @@ private func temp() throws -> URL {
     #expect(calls.withLock { $0 } == 4)
 }
 
-@Test func mockHeadlessFollowup() async throws {
-    let dir = try temp()
-    defer { try? FileManager.default.removeItem(at: dir) }
-    let cli = dir.appending(path: "gemini")
-    try Data("""
-    #!/bin/sh
-    body=$(cat)
-    case "$body" in
-      *"initial"*"first answer"*"second"*) echo 'second answer';;
-      initial) echo 'first answer';;
-      *) exit 2;;
-    esac
-    """.utf8).write(to: cli)
-    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cli.path)
-    let ledger = try Ledger(path: dir.appending(path: "state").path)
-    let router = HybridRouter(ledger: ledger, headless: Headless(environment: ["PATH": dir.path]))
-    let call = try #require(Call(tool: .dispatch, arguments: ["project": dir.path, "prompt": "initial", "route": "headless_only"]))
-    let initial = try await router.call(call, wait: true)
-    let record = try JSONDecoder().decode(Snapshot.self, from: initial)
-    #expect(record.state == .completed && record.execution_backend == "gemini_cli")
-    let follow = try #require(Call(tool: .followup, arguments: ["task_id": record.task_id.uuidString, "prompt": "second", "route": "auto_fallback"]))
-    let last = try await router.call(follow, wait: true)
-    let result = try JSONDecoder().decode(Snapshot.self, from: last)
-    #expect(result.task_id == record.task_id && result.state == .completed)
-    #expect(result.progress?.contains("second answer") == true)
-    let files = TaskFiles(project: dir, id: result.task_id)
-    #expect(try String(contentsOf: files.result, encoding: .utf8).hasSuffix("second answer\n\nDONE\n"))
-}
-
 @Test func mergeHosts() throws {
     let dir = try temp()
     defer { try? FileManager.default.removeItem(at: dir) }
@@ -106,6 +53,61 @@ private func temp() throws -> URL {
     #expect(try String(contentsOf: file, encoding: .utf8) == "broken")
 }
 
+private let locked = ScreenLockSleepSnapshot(screenLocked: true, displayAsleep: true, lockUI: true,
+                                            keybag: 1, saver: false, remaining: 0)
+private let unlocked = ScreenLockSleepSnapshot(screenLocked: false, displayAsleep: false, lockUI: false,
+                                              keybag: 0, saver: false, remaining: nil)
+
+@Test func desktopOnly() {
+    for route in ["headless_only", "auto_fallback"] {
+        #expect(Call(tool: .dispatch, arguments: ["project": "/tmp", "prompt": "x", "route": route]) == nil)
+        #expect(Call(tool: .followup, arguments: ["task_id": UUID().uuidString, "prompt": "x", "route": route]) == nil)
+    }
+    #expect(Call(tool: .dispatch, arguments: ["project": "/tmp", "prompt": "x", "route": "app_only"]) != nil)
+}
+
+@Test func unlockBeforeSubscription() async throws {
+    let dir = try temp()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let ledger = try Ledger(path: dir.appending(path: "state").path)
+    let reads = Mutex(0)
+    let router = HybridRouter(ledger: ledger, screen: {
+        reads.withLock { count in
+            count += 1
+            return count == 1 ? locked : unlocked
+        }
+    })
+    let record = Snapshot(state: .queued, channel: "pending", project: dir.path)
+    let attempts = Mutex(0)
+    let result = try await router.sendWhenUnlocked(record, deadline: .now + .seconds(1)) { pending, _ in
+        #expect(pending.task_id == record.task_id)
+        #expect(pending.lock_snapshot != nil)
+        attempts.withLock { $0 += 1 }
+        return Delivery.maybeSent
+    }
+    #expect(result == .maybeSent)
+    #expect(attempts.withLock { $0 } == 1)
+}
+
+@Test func relockBeforePress() async throws {
+    let dir = try temp()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let ledger = try Ledger(path: dir.appending(path: "state").path)
+    let router = HybridRouter(ledger: ledger, screen: { unlocked })
+    let record = Snapshot(state: .queued, channel: "pending", project: dir.path)
+    let passes = Mutex(0)
+    let presses = Mutex(0)
+    let result = try await router.sendWhenUnlocked(record, deadline: .now + .seconds(1)) { pending, _ in
+        #expect(pending.task_id == record.task_id)
+        let pass = passes.withLock { $0 += 1; return $0 }
+        if pass <= 2 { throw locked }
+        presses.withLock { $0 += 1 }
+        return Delivery.sent
+    }
+    #expect(result == .sent)
+    #expect(presses.withLock { $0 } == 1)
+}
+
 @Test func lockedFollowup() async throws {
     let dir = try temp()
     defer { try? FileManager.default.removeItem(at: dir) }
@@ -115,56 +117,35 @@ private func temp() throws -> URL {
     _ = try files.prepare("original job")
     try Data("previous reply\nDONE\n".utf8).write(to: files.result)
     var record = Snapshot(task_id: id, state: .completed, channel: "gemini_app", project: dir.path)
-    record.execution_backend = record.channel
+    record.conversation = "original"
     try ledger.save(record)
-    let locked = ScreenLockSleepSnapshot(screenLocked: true, displayAsleep: true, lockUI: true,
-                                         keybag: 1, saver: false, remaining: 0)
-    let cli = dir.appending(path: "gemini")
-    try Data("""
-    #!/bin/sh
-    case "$(cat)" in
-      *"original job"*"previous reply"*"carry on"*) echo 'resumed';;
-      *) exit 2;;
-    esac
-    """.utf8).write(to: cli)
-    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cli.path)
-    let router = HybridRouter(ledger: ledger, headless: Headless(environment: ["PATH": dir.path]), screen: { locked })
-    let follow = try #require(Call(tool: .followup, arguments: ["task_id": id.uuidString, "prompt": "carry on", "route": "auto_fallback"]))
-    let response = try await router.call(follow, wait: true)
-    let last = try JSONDecoder().decode(Snapshot.self, from: response)
-    #expect(last.state == .completed && last.execution_backend == "gemini_cli")
-    #expect(last.fallback_reason == "screen_locked_password_required")
-    #expect(last.progress?.contains("resumed") == true)
-    let unconfigured = HybridRouter(ledger: ledger, headless: Headless(environment: [:]), screen: { locked })
-    for route in ["app_only", "auto_fallback"] {
-        let call = try #require(Call(tool: .dispatch, arguments: ["project": dir.path, "prompt": "blocked", "route": route]))
-        let start = ContinuousClock.now
-        let result = try await unconfigured.call(call, wait: true)
-        let denial = try JSONDecoder().decode(Snapshot.self, from: result)
-        #expect(start.duration(to: .now) < .milliseconds(100))
-        #expect(denial.state == .failed && denial.exit_code == 11)
-        #expect(denial.diagnostic.contains("screen_locked_password_required"))
-        #expect(denial.diagnostic.contains("headless_unconfigured") == (route == "auto_fallback"))
+    let router = HybridRouter(ledger: ledger, screen: { locked })
+    let follow = try #require(Call(tool: .followup, arguments: ["task_id": id.uuidString, "prompt": "carry on"]))
+    _ = try await router.call(follow)
+    let limit = ContinuousClock.now + .seconds(2)
+    while try ledger.records(id).first?.state != .waitingForUnlock && ContinuousClock.now < limit {
+        try await Task.sleep(for: .milliseconds(10))
     }
+    let parked = try #require(ledger.records(id).first)
+    #expect(parked.state == .waitingForUnlock)
+    #expect(parked.sequence == 1 && parked.conversation == "original")
+    await #expect(throws: ToolFailure.notComplete) { try await router.call(follow) }
+    await router.shutdown()
+    #expect(try ledger.records(id).first?.state == .cancelled)
+    #expect(try String(contentsOf: files.result, encoding: .utf8) == "previous reply\nDONE\n")
 }
 
-@Test func cancelHeadlessChild() async throws {
+@Test func lockTimeout() async throws {
     let dir = try temp()
     defer { try? FileManager.default.removeItem(at: dir) }
-    let cli = dir.appending(path: "gemini")
-    try Data("#!/bin/sh\ntrap '' TERM\ncat >/dev/null\necho $$ > pid\nexec /bin/sleep 10\n".utf8).write(to: cli)
-    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cli.path)
     let ledger = try Ledger(path: dir.appending(path: "state").path)
-    let router = HybridRouter(ledger: ledger, headless: Headless(environment: ["PATH": dir.path]))
-    let call = try #require(Call(tool: .dispatch, arguments: ["project": dir.path, "prompt": "test", "timeout": 1, "route": "headless_only"]))
-    let start = ContinuousClock.now
+    let router = HybridRouter(ledger: ledger, screen: { locked })
+    let call = try #require(Call(tool: .dispatch, arguments: ["project": dir.path, "prompt": "test", "timeout": 1]))
     let data = try await router.call(call, wait: true)
     let record = try JSONDecoder().decode(Snapshot.self, from: data)
     #expect(record.state == .timedOut)
-    #expect(start.duration(to: .now) < .seconds(5))
-    let raw = try String(contentsOf: dir.appending(path: "pid"), encoding: .utf8)
-    let pid = try #require(pid_t(raw.trimmingCharacters(in: .newlines)))
-    #expect(kill(pid, 0) == -1 && errno == ESRCH)
+    #expect(record.channel == "pending" && record.conversation == nil)
+    #expect(!FileManager.default.fileExists(atPath: TaskFiles(project: dir, id: record.task_id).result.path))
 }
 
 @Test func restoreManagedAndRetireElastic() async throws {

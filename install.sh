@@ -5,18 +5,18 @@ set -euo pipefail
 fail() { printf 'GeminiRider: %s\n' "$*" >&2; exit 1; }
 
 install_rider() {
-    local version=0.1.3 asset=geminirider-macos-arm64
+    local version=0.1.4 asset=geminirider-macos-arm64
     local base="https://github.com/Drswith/gemini-rider/releases/download/v$version"
-    local host=auto headless=no path_update=yes source_dir= file actual expected
+    local host=auto skip_doctor=no path_update=yes source_dir= file actual expected
     local dir="$HOME/.local/bin" rc= candidate code answer result
     while (( $# )); do
         case "$1" in
             --host) host=${2:?missing host}; shift ;;
-            --headless) headless=yes ;;
+            --skip-doctor) skip_doctor=yes ;;
             --no-path) path_update=no ;;
             --from-dir) source_dir=${2:?missing directory}; shift ;;
             --help|-h)
-                echo 'install.sh [--host auto|none|claude|antigravity|cursor|codex|opencode|pi|dsh|all] [--headless] [--no-path] [--from-dir DIR]'
+                echo 'install.sh [--host auto|none|claude|antigravity|cursor|codex|opencode|pi|dsh|all] [--skip-doctor] [--no-path] [--from-dir DIR]'
                 return ;;
             *) fail "未知选项 $1" ;;
         esac
@@ -96,7 +96,7 @@ install_rider() {
     fi
     [[ -z $failed ]] || fail "程序已安装，以下宿主配置失败：${failed}。请检查 Git 和宿主配置后重试 setup"
 
-    [[ $headless == no ]] || { echo '已跳过桌面授权检查，调用时请指定 headless_only'; return; }
+    [[ $skip_doctor == no ]] || { echo '已跳过桌面授权检查'; return; }
     code=0
     result=$("$target" doctor) || code=$?
     case $code in

@@ -30,6 +30,11 @@ struct Composer {
     }
 }
 
+public struct LockedDraft: Error {
+    public let lock: ScreenLockSleepSnapshot
+    public let conversation: String
+}
+
 public enum Delivery: Sendable { case sent, maybeSent }
 
 private struct Node {
@@ -71,6 +76,7 @@ private struct Node {
         return depth > 0 ? children.flatMap { $0.all(depth - 1, predicate) } : []
     }
     func press() throws {
+        try ScreenLockSleepSnapshot.checkBeforeAction()
         guard AXUIElementPerformAction(element, kAXPressAction as CFString) == .success else { throw UIError.pressFailed }
     }
     var selected: Bool {
@@ -225,6 +231,7 @@ public actor GeminiUI {
     private func selectModel(_ name: String?, conversation: String?) async throws -> [String] {
         guard let original = modelName else { throw UIError.notReady }
         do { return try await cycleModels(name, conversation: conversation) }
+        catch let lock as ScreenLockSleepSnapshot { throw lock }
         catch {
             try await restore(original, conversation: conversation)
             throw error
@@ -244,6 +251,7 @@ public actor GeminiUI {
             try Task.checkCancellation()
             guard let current = modelName, let w = window, !w.busy,
                   w.chats.first(where: { $0.selected })?.id == conversation else { throw UIError.notReady }
+            try ScreenLockSleepSnapshot.checkBeforeAction()
             AXUIElementPerformAction(next.element, kAXPressAction as CFString)
             _ = try await wait(1.5) { self.modelName.map { $0 != current } == true }
             guard let selected = modelName, let updated = window,
@@ -264,14 +272,24 @@ public actor GeminiUI {
         guard let current = window, let editor = current.composer else { throw UIError.notReady }
         try current.validate(mount)
         if let conversation, current.chat(conversation)?.selected != true { throw UIError.missingConversation }
-        try Task.checkCancellation()
+        try ScreenLockSleepSnapshot.checkBeforeAction()
         guard AXUIElementSetAttributeValue(editor.element, kAXValueAttribute as CFString, text as CFString) == .success
         else { throw UIError.cannotSend }
-        guard try await wait(until: { self.window?.content.find(10) { $0.id == "send_button" } != nil }),
+        do { return try await pressSend(text, mount: mount, conversation: conversation) }
+        catch let lock as ScreenLockSleepSnapshot {
+            guard let conversation else { throw lock }
+            throw LockedDraft(lock: lock, conversation: conversation)
+        }
+    }
+
+    private func pressSend(_ text: String, mount: String, conversation: String?) async throws -> Delivery {
+        let ready = try await wait(until: { self.window?.content.find(10) { $0.id == "send_button" } != nil })
+        try ScreenLockSleepSnapshot.checkBeforeAction()
+        guard ready,
               let fresh = window, fresh.hasChip(mount), fresh.composer?.string("AXValue") == text,
               fresh.owns(conversation),
               let button = fresh.content.find(10, { $0.id == "send_button" }) else { throw UIError.cannotSend }
-        try Task.checkCancellation()
+        try ScreenLockSleepSnapshot.checkBeforeAction()
         // Once press is attempted even a messaging timeout may mean success.
         AXUIElementPerformAction(button.element, kAXPressAction as CFString)
         var result = Delivery.maybeSent
@@ -292,13 +310,21 @@ public actor GeminiUI {
         }
     }
 
-    public func dispatch(conversation: String, mount: String, text: String, model: String?) async throws -> Delivery {
+    public func dispatch(conversation: String, mount: String, text: String, model: String?, resumeDraft: Bool) async throws -> Delivery {
         _ = try bind()
         guard let current = window else { throw UIError.noWindow }
+        if resumeDraft {
+            // Resume only our unchanged text in the same selected chat. Never retype a lost draft.
+            guard current.owns(conversation), !current.busy, current.composer?.string("AXValue") == text else {
+                throw UIError.draft
+            }
+            return try await pressSend(text, mount: mount, conversation: conversation)
+        }
         try current.validate()
         guard let button = current.chat(conversation) else { throw UIError.missingConversation }
         if !button.selected {
             // AXPress can report failure after changing the selected row. Confirm via AX state.
+            try ScreenLockSleepSnapshot.checkBeforeAction()
             AXUIElementPerformAction(button.element, kAXPressAction as CFString)
             // The sidebar can switch before the new editor replaces the old one.
             guard try await wait(4, until: {
@@ -316,6 +342,8 @@ public actor GeminiUI {
         let original = modelName
         if let model { _ = try await selectModel(model, conversation: conversation) }
         do { return try await send(text, mount: mount, conversation: conversation) }
+        catch let draft as LockedDraft { throw draft }
+        catch let lock as ScreenLockSleepSnapshot { throw lock }
         catch {
             if model != nil, let original { try await restore(original, conversation: conversation) }
             throw error
@@ -338,10 +366,12 @@ public actor GeminiUI {
         guard try await wait(until: { self.window?.content.find(10) { $0.folder } != nil }),
               let folder = window?.content.find(10, { $0.folder }) else { throw AXFailure.taskModeUnavailable }
         AXUIElementSetMessagingTimeout(folder.element, 0.3)
+        try ScreenLockSleepSnapshot.checkBeforeAction()
         AXUIElementPerformAction(folder.element, kAXPressAction as CFString)
         _ = try await wait { self.window?.main.find(14) { $0.role == "AXMenuItem" && !$0.string("AXValue").isEmpty } != nil }
         guard let menu = window?.main.find(14, { $0.role == "AXMenu" }) else { throw UIError.notReady }
         guard let item = menu.find(8, { $0.role == "AXMenuItem" && ($0.string("AXValue") as NSString).expandingTildeInPath == root.path }) else {
+            try ScreenLockSleepSnapshot.checkBeforeAction()
             AXUIElementPerformAction(menu.element, kAXCancelAction as CFString)
             throw UIError.mountMismatch
         }

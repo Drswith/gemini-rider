@@ -24,7 +24,7 @@ extension HybridRouter {
         }
     }
 
-    func submit(_ record: Snapshot, project: URL, round: Round, model: String?) async throws -> (Slot, Delivery) {
+    func submit(_ record: Snapshot, project: URL, round: Round, model: String?, resumeDraft: Bool) async throws -> (Slot, Delivery) {
         let pid = GeminiUI.pid
         return try await SlotPoolActor.retry(alive: { pid != nil && GeminiUI.pid == pid }) { [ledger, pool] in
             try await ledger.withUILock {
@@ -50,7 +50,7 @@ extension HybridRouter {
                     }
                     do {
                         let delivery = try await GeminiUI.shared.dispatch(conversation: slot.id, mount: root.lastPathComponent,
-                                                                         text: round.instruction, model: model)
+                                                                         text: round.instruction, model: model, resumeDraft: resumeDraft)
                         return (slot, delivery)
                     } catch {
                         let failure = error as? UIError

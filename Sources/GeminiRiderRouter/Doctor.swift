@@ -10,9 +10,6 @@ extension HybridRouter {
         report["desktop_default_model"] = defaultModel as Any? ?? NSNull()
         report["max_auto_slots_per_root"] = SlotPoolActor.limit
         report["arch"] = "arm64"
-        let headless = Headless()
-        report["gemini_cli"] = headless.executable != nil
-        report["gemini_api_key"] = headless.key != nil
         report["os"] = ProcessInfo.processInfo.operatingSystemVersionString
         report["gemini_version"] = Bundle(path: "/Applications/Gemini.app")?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "missing"
         let trusted = geminiTrusted()

@@ -16,18 +16,18 @@ cat > "$sandbox/bin/curl" <<'MOCK'
 #!/bin/bash
 set -eu
 while [[ $1 != https://* ]]; do shift; done
-[[ $1 == https://github.com/Drswith/gemini-rider/releases/download/v0.1.3/* && $2 == -o ]]
+[[ $1 == https://github.com/Drswith/gemini-rider/releases/download/v0.1.4/* && $2 == -o ]]
 cp "$ASSETS/${1##*/}" "$3"
 MOCK
 chmod +x "$sandbox/bin/curl"
 for tool in claude agy cursor opencode pi dsh; do ln -s /usr/bin/true "$sandbox/bin/$tool"; done
 printf '{"mcpServers":{"existing":{"command":"preserve"}}}' > "$HOME/.claude.json"
 for pass in 1 2; do
-    /bin/bash -s -- --headless < install.sh > "$sandbox/out"
+    /bin/bash -s -- --skip-doctor < install.sh > "$sandbox/out"
     grep -q '跳过桌面授权' "$sandbox/out"
     cmp "$target" "$ASSETS/$asset"
 done
-[[ $("$target" --version) == 0.1.3 ]]
+[[ $("$target" --version) == 0.1.4 ]]
 unset GEMINIRIDER_DEFAULT_MODEL
 [[ $("$target" default-model Neon) == Neon ]]
 [[ $("$target" default-model) == Neon ]]
@@ -49,16 +49,16 @@ done
 [[ $(grep -c 'id: mcp-geminirider' "$HOME/.dsh/cordis.patch.yml") == 1 ]]
 if "$target" --help | grep -q 'hide-on-close'; then exit 1; fi
 printf '{' > "$HOME/.claude.json"
-if /bin/bash install.sh --host claude --headless >"$sandbox/out" 2>&1; then exit 1; fi
+if /bin/bash install.sh --host claude --skip-doctor >"$sandbox/out" 2>&1; then exit 1; fi
 grep -q '配置失败：claude。' "$sandbox/out"
 [[ $(cat "$HOME/.claude.json") == '{' ]]
 printf 'old version' > "$target"
 printf 'damage' >> "$ASSETS/$asset"
-if /bin/bash install.sh --headless >"$sandbox/out" 2>&1; then exit 1; fi
+if /bin/bash install.sh --skip-doctor >"$sandbox/out" 2>&1; then exit 1; fi
 grep -q SHA256 "$sandbox/out"
 [[ $(cat "$target") == 'old version' ]]
 rm "$ASSETS/$asset"
-if /bin/bash install.sh --headless >"$sandbox/out" 2>&1; then exit 1; fi
+if /bin/bash install.sh --skip-doctor >"$sandbox/out" 2>&1; then exit 1; fi
 [[ $(cat "$target") == 'old version' ]]
 [[ -z $(find "$HOME/.local/bin" -name '.geminirider.*') ]]
 /bin/bash install.sh --from-dir .build/dist --no-path --host none > "$sandbox/out"

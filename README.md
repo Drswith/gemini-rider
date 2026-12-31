@@ -2,16 +2,16 @@
 
 GeminiRider 是一个面向 macOS 的 CLI 和 MCP 服务器。它让 Claude Code、Antigravity、Cursor、Codex、OpenCode、Pi、DeepSeek Harness 或终端把任务交给本机 Gemini.app，随后查询进度、读取结果或继续追问。
 
-默认使用已登录的 Gemini.app。GeminiRider 通过 macOS 辅助功能操作会话，通过项目内的文件收取结果。桌面派发不需要 API Key，也不使用剪贴板。多个任务依次提交到不同会话，提交后可以并行执行。
+使用已登录的 Gemini.app。GeminiRider 通过 macOS 辅助功能操作会话，通过项目内的文件收取结果。桌面派发不需要 API Key，也不使用剪贴板。多个任务依次提交到不同会话，提交后可以并行执行。
 
-[下载 v0.1.3](https://github.com/Drswith/gemini-rider/releases/tag/v0.1.3) · [首次派发](#首次派发) · [配置 MCP 宿主](#配置-mcp-宿主) · [常见问题](#常见问题)
+[下载 v0.1.4](https://github.com/Drswith/gemini-rider/releases/tag/v0.1.4) · [首次派发](#首次派发) · [配置 MCP 宿主](#配置-mcp-宿主) · [常见问题](#常见问题)
 
 ## 系统要求
 
 | 项目 | 要求 |
 | --- | --- |
 | 系统与硬件 | **macOS 15.0 Sequoia 或更高版本，Apple Silicon（arm64）**。不支持 Intel Mac 或 macOS 13、14 |
-| 默认桌面通道 | 安装 [Gemini.app](https://gemini.google/mac/)，登录账号，能使用任务模式并关联项目文件夹。[Google 官方系统要求](https://support.google.com/gemini/answer/17011627) |
+| 桌面应用 | 安装 [Gemini.app](https://gemini.google/mac/)，登录账号，能使用任务模式并关联项目文件夹。[Google 官方系统要求](https://support.google.com/gemini/answer/17011627) |
 | 权限 | 仅桌面派发需要辅助功能权限。当前用户需可读写项目目录 |
 | 开发工具 | 使用发布包无需编译。源码构建需要 Swift 6 工具链，`setup` 需要 Git |
 
@@ -19,10 +19,10 @@ GeminiRider 是一个面向 macOS 的 CLI 和 MCP 服务器。它让 Claude Code
 
 ### 一键安装
 
-以下命令安装或升级至 **v0.1.3**。升级后重载宿主的 MCP 服务，确保已有进程使用新版本。
+以下命令安装或升级至 **v0.1.4**。升级后重载宿主的 MCP 服务，确保已有进程使用新版本。
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Drswith/gemini-rider/v0.1.3/install.sh | /bin/bash
+curl -fsSL https://raw.githubusercontent.com/Drswith/gemini-rider/v0.1.4/install.sh | /bin/bash
 ```
 
 安装器检查系统和架构，下载 `geminirider-macos-arm64` 与 `SHA256SUMS`，校验散列、签名和版本后再替换 `~/.local/bin/geminirider`。下载或校验失败会保留旧文件。无需 sudo。二进制使用 ad hoc 签名，未经 Apple 公证。
@@ -34,16 +34,16 @@ export PATH="$HOME/.local/bin:$PATH"
 geminirider --version
 ```
 
-如需指定选项，把一键命令末尾的 `/bin/bash` 换成 `/bin/bash -s --` 并追加参数。例如，只安装命令行程序、跳过桌面授权和宿主配置：
+如需指定选项，把一键命令末尾的 `/bin/bash` 换成 `/bin/bash -s --` 并追加参数。例如，只安装命令行程序、跳过宿主配置：
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Drswith/gemini-rider/v0.1.3/install.sh | /bin/bash -s -- --headless --host none
+curl -fsSL https://raw.githubusercontent.com/Drswith/gemini-rider/v0.1.4/install.sh | /bin/bash -s -- --host none
 ```
 
 | 参数 | 用途 |
 | --- | --- |
 | `--host claude` | 仅注册指定宿主。也支持 `antigravity`、`cursor`、`codex`、`opencode`、`pi`、`dsh`（后三项需 v0.1.2 或更高版本）、`all`、`auto`（默认）和 `none`（跳过注册和 Git 配置） |
-| `--headless` | 跳过桌面权限引导。调用时仍需显式指定 `route: headless_only` |
+| `--skip-doctor` | 跳过安装时的桌面检查，派发仍需辅助功能权限 |
 | `--no-path` | 不修改 Shell 启动文件 |
 | `--from-dir DIR` | 从本地目录读取二进制和校验文件，适合离线安装 |
 
@@ -183,21 +183,17 @@ geminirider default-model
 geminirider default-model --clear
 ```
 
-第二行设置当前用户的默认模型，各宿主从下一次请求起生效。第三行读取生效值，最后一行清除用户设置。优先级从高到低依次是单次派发或追问的 `model`、进程环境变量 `GEMINIRIDER_DEFAULT_MODEL`、用户默认模型、Gemini 界面当前选择。示例名 Neon 仅在查询结果中有该名称时可用。桌面默认值不传给无头通道。
+第二行设置当前用户的默认模型，各宿主从下一次请求起生效。第三行读取生效值，最后一行清除用户设置。优先级从高到低依次是单次派发或追问的 `model`、进程环境变量 `GEMINIRIDER_DEFAULT_MODEL`、用户默认模型、Gemini 界面当前选择。示例名 Neon 仅在查询结果中有该名称时可用。
 
 `gemini_list_models` 返回 `current`、`models` 和配置的 `default`。查询使用「下一个模型」循环并恢复原选项，期间请勿手动切换会话或模型。成功派发会保留所选模型。若名称不可用，任务在发送前失败，`diagnostic` 返回候选；如收到 `model_restore_failed`，请先检查 Gemini 中当前选择。思考强度不在可选参数内。
 
-## 选择执行通道
+## 锁屏与恢复
 
-`dispatch` 和 `followup` 接受可选的 `route`。默认超时 `timeout` 为 600 秒。
+从 v0.1.4 起，GeminiRider 只使用 Gemini.app。派发与追问省略 `route` 即可，也可传 `app_only`。旧的 `headless_only` 和 `auto_fallback` 返回参数错误，请从宿主指令中移除。无需另装 Gemini CLI 或配置 API Key。
 
-| 路由 | 行为 |
-| --- | --- |
-| `app_only`（默认） | 仅使用 Gemini.app。不会自动启动已退出的应用，也不会自动调用 API |
-| `auto_fallback` | 新任务优先使用桌面。在确认尚未发送且遇到密码锁屏、会话池满载重试耗尽或应用退出时，可切换到已配置的无头通道 |
-| `headless_only` | 跳过桌面，直接使用 Gemini CLI 或 API，无需桌面预热 |
-
-无头通道需要在**启动 GeminiRider 的进程环境**中提供已完成非交互认证的 `gemini` 命令或 `GEMINI_API_KEY`。新任务优先选择 CLI。API 只接收任务文本和追问历史，无法读取本机项目文件。切换通道可能使用不同的账号、配额或计费方式。真实锁屏降级仍待实机验证。
+- 真密码锁屏时，未发送的任务进入 `waiting_for_unlock`。保持 MCP 连接或 CLI 进程运行，正常解锁后会按原任务 ID 和轮次自动继续。无需重新派发。
+- 已发送或可能已发送的任务继续监听原结果文件。解锁不会重复点击发送。若应用需要你确认操作，请在解锁后检查。
+- 等待计入原 `timeout`（默认 600 秒）。超时、取消或进程结束后不会自动补发。新请求请先查看原任务状态和结果。
 
 ## 窗口行为
 

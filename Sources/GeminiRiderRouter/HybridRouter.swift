@@ -6,7 +6,6 @@ import GeminiRiderFS
 public actor HybridRouter {
     let ledger: Ledger
     let pool: SlotPoolActor
-    let headless: Headless
     let screen: @Sendable () -> ScreenLockSleepSnapshot
     private var jobs: [UUID: Task<Void, Error>] = [:]
     private var progress: [UUID: ProgressSnapshot] = [:]
@@ -14,14 +13,13 @@ public actor HybridRouter {
 
     public init() throws {
         let ledger = try Ledger()
-        self.init(ledger: ledger, headless: Headless())
+        self.init(ledger: ledger)
     }
 
-    init(ledger: Ledger, headless: Headless,
+    init(ledger: Ledger,
          screen: @escaping @Sendable () -> ScreenLockSleepSnapshot = ScreenLockSleepSnapshot.current) {
         self.screen = screen
         self.ledger = ledger
-        self.headless = headless
         pool = SlotPoolActor(ledger: ledger)
     }
 
@@ -113,7 +111,7 @@ public actor HybridRouter {
             return try JSONEncoder().encode(["slots": await pool.slots().filter { $0.account == alias }])
         case .dispatch, .followup:
             let previous = try call.taskID.flatMap { try snapshots($0).first }
-            if let previous, previous.state != .completed || jobs[previous.task_id] != nil {
+            if let previous, previous.state != .completed || previous.channel != "gemini_app" || jobs[previous.task_id] != nil {
                 throw ToolFailure.notComplete
             }
             let id = previous?.task_id ?? UUID()
@@ -134,7 +132,7 @@ public actor HybridRouter {
             try ledger.save(initial)
             progress[id] = nil
             let job = Task { [initial] in
-                try await self.run(call, initial: initial, previous: previous, round: round, project: project)
+                try await self.run(call, initial: initial, round: round, project: project)
             }
             jobs[id] = job
             if wait {
@@ -145,7 +143,7 @@ public actor HybridRouter {
         }
     }
 
-    private func run(_ call: Call, initial: Snapshot, previous: Snapshot?, round: Round, project: URL) async throws {
+    private func run(_ call: Call, initial: Snapshot, round: Round, project: URL) async throws {
         let id = initial.task_id
         defer {
             jobs[id] = nil
@@ -155,9 +153,6 @@ public actor HybridRouter {
         var record = initial
         var lease: Slot?
         var reusable = false
-        let preferred = previous?.execution_backend.flatMap(Backend.init(rawValue:))
-        let decision = RouteDecision(policy: call.route, previous: preferred, headless: headless)
-        var fallback: Fallback?
         let deadline = ContinuousClock.now + .seconds(call.timeout)
         let timer = Task { [weak self] in
             try await Task.sleep(until: deadline, clock: .continuous)
@@ -165,57 +160,27 @@ public actor HybridRouter {
         }
         defer { timer.cancel() }
         do {
-            record.state = .dispatching
-            try ledger.save(record)
-            if decision.attemptApp {
-                do {
-                    let beforeQueue = screen()
-                    if beforeQueue.confirmedPasswordLock { throw beforeQueue }
-                    try await GeminiUI.shared.waitForHiddenWindow(until: deadline) { [ledger, record] in
-                        var waiting = record
-                        waiting.diagnostic = "waiting_for_window"
-                        try ledger.save(waiting)
-                    }
-                    let (slot, delivery) = try await submit(initial, project: project, round: round, model: call.model ?? Self.defaultModel)
-                    lease = slot
-                    record.account = slot.account
-                    record.conversation = slot.id
-                    record.state = delivery == .sent ? .running : .maybeSent
-                } catch {
-                    let reason: Fallback
-                    switch error {
-                    case let lock as ScreenLockSleepSnapshot:
-                        guard lock.confirmedPasswordLock else { throw UIError.notReady }
-                        reason = .locked
-                        record.exit_code = 11
-                        record.lock_snapshot = String(decoding: try JSONSerialization.data(withJSONObject: lock.diagnostic), as: UTF8.self)
-                    case is PoolExhaustedError: reason = .full
-                    case UIError.appClosed: reason = .closed
-                    default: throw error
-                    }
-                    record.fallback_reason = reason.rawValue
-                    fallback = reason
+            let (slot, delivery) = try await sendWhenUnlocked(initial, deadline: deadline) { pending, resumeDraft in
+                try await GeminiUI.shared.waitForHiddenWindow(until: deadline) { [ledger] in
+                    var waiting = initial
+                    waiting.state = .dispatching
+                    waiting.diagnostic = "waiting_for_window"
+                    try ledger.save(waiting)
                 }
+                return try await self.submit(pending, project: project, round: round,
+                                             model: call.model ?? Self.defaultModel, resumeDraft: resumeDraft)
             }
-            let backend = try decision.select(after: fallback)
-            record.channel = backend.rawValue
-            record.execution_backend = backend.rawValue
-            if record.state != .maybeSent { record.state = .running }
+            // The send attempt is irreversible, including MAYBE_SENT. Never re-enter the gate.
+            lease = slot
+            record.account = slot.account
+            record.conversation = slot.id
+            record.state = delivery == .sent ? .running : .maybeSent
+            record.channel = "gemini_app"
+            record.execution_backend = record.channel
             try ledger.save(record)
-            if let lease {
-                try await watch(round, slot: lease, deadline: deadline)
-                reusable = (try? await GeminiUI.shared.waitForIdle(conversation: lease.id)) == true
-            } else {
-                var prompt = call.prompt ?? ""
-                if previous != nil {
-                    let brief = try round.files.read(round.files.brief)
-                    prompt = "Original task:\n\(String(decoding: brief, as: UTF8.self))\nHistory:\n\(String(decoding: round.history, as: UTF8.self))\nFollowup:\n\(prompt)"
-                }
-                let answer = try await headless.generate(backend: backend, project: project, prompt: prompt, model: call.model)
-                try Task.checkCancellation()
-                let result = (round.history.isEmpty ? "" : "\n") + answer + "\nDONE\n"
-                try (round.history + Data(result.utf8)).write(to: round.files.result, options: .atomic)
-                try await round.watch(timeout: .seconds(2)) { value in await self.update(id, value) }
+            try await watch(round, slot: slot, deadline: deadline)
+            if !screen().isPasswordRequired() {
+                reusable = (try? await GeminiUI.shared.waitForIdle(conversation: slot.id)) == true
             }
             record.state = .completed
         } catch {
@@ -231,9 +196,9 @@ public actor HybridRouter {
                 record.exit_code = failure.rawValue
                 record.diagnostic = String(describing: failure)
             case let model as ModelUnavailable: record.diagnostic = "available_models: " + model.options.joined(separator: ", ")
-            case ToolFailure.unavailable:
-                record.diagnostic = [record.fallback_reason, "headless_unconfigured"].compactMap { $0 }.joined(separator: ", ")
-            case let reason as Fallback: record.diagnostic = reason.rawValue
+            case is PoolExhaustedError: record.diagnostic = "pool_all_busy"
+            case UIError.appClosed: record.diagnostic = "app_closed"
+            case is ScreenLockSleepSnapshot: record.diagnostic = "screen_locked_or_unknown"
             default: record.diagnostic = String(describing: error)
             }
         }
@@ -248,6 +213,35 @@ public actor HybridRouter {
             record.last_growth = latest.updated
         }
         try ledger.save(record)
+    }
+
+    func sendWhenUnlocked<T: Sendable>(_ initial: Snapshot, deadline: ContinuousClock.Instant,
+                                        send: (Snapshot, Bool) async throws -> T) async throws -> T {
+        var record = initial
+        var resumeDraft = false
+        while true {
+            try Task.checkCancellation()
+            guard ContinuousClock.now < deadline else { throw POSIXError(.ETIMEDOUT) }
+            do {
+                let snapshot = screen()
+                if snapshot.confirmedPasswordLock { throw snapshot }
+                record.state = .dispatching
+                try ledger.save(record)
+                do { return try await send(record, resumeDraft) }
+                catch let draft as LockedDraft {
+                    record.conversation = draft.conversation
+                    resumeDraft = true
+                    throw draft.lock
+                }
+            } catch let lock as ScreenLockSleepSnapshot where lock.confirmedPasswordLock {
+                // submit has unwound the UI lock and any lease before sleeping.
+                record.state = .waitingForUnlock
+                record.lock_snapshot = String(decoding: try JSONSerialization.data(withJSONObject: lock.diagnostic), as: UTF8.self)
+                try ledger.save(record)
+                waiters[initial.task_id]?.values.forEach { $0.finish() }
+                try await ScreenLockSleepSnapshot.waitForUnlock(until: deadline, read: screen)
+            }
+        }
     }
 
     private func cancel(_ id: UUID) { jobs[id]?.cancel() }
@@ -265,7 +259,7 @@ public actor HybridRouter {
                 for await event in events {
                     if event == .terminated { throw UIError.appClosed }
                     try Task.checkCancellation()
-                    guard event == .layout, let id = slot.task else { continue }
+                    guard event == .layout, !ScreenLockSleepSnapshot.current().isPasswordRequired(), let id = slot.task else { continue }
                     await GeminiUI.shared.handleCard(conversation: slot.id, mount: URL(fileURLWithPath: slot.mount_dir).lastPathComponent,
                                                       account: slot.account, task: id)
                 }

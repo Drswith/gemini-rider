@@ -1,12 +1,9 @@
 import Foundation
 import Darwin
 
-public enum Route: String, CaseIterable, Sendable {
-    case appOnly = "app_only", autoFallback = "auto_fallback", headlessOnly = "headless_only"
-}
-
 public struct Snapshot: Codable, Sendable {
     public enum State: String, Codable, Sendable {
+        case waitingForUnlock = "waiting_for_unlock"
         case queued, dispatching, running, maybeSent = "MAYBE_SENT"
         case completed, failed, cancelled, timedOut = "timed_out", lost
     }
@@ -71,7 +68,7 @@ public struct Ledger: Sendable {
                 .filter { $0.pathExtension == "json" }
         return try files.map { file in
             var record = try JSONDecoder().decode(Snapshot.self, from: Data(contentsOf: file))
-            if [.queued, .dispatching, .running, .maybeSent].contains(record.state),
+            if [.queued, .waitingForUnlock, .dispatching, .running, .maybeSent].contains(record.state),
                record.pid <= 0 || (kill(record.pid, 0) == -1 && errno == ESRCH) {
                 record.state = .lost
                 record.diagnostic = "owner_exited"

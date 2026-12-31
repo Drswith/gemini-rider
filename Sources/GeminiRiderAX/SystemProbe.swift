@@ -44,3 +44,42 @@ extension ScreenLockSleepSnapshot {
                     remaining: locked == true ? deadline.map { $0 - Date().timeIntervalSince1970 } : nil)
     }
 }
+
+extension ScreenLockSleepSnapshot {
+    static func checkBeforeAction() throws {
+        try Task.checkCancellation()
+        let snapshot = current()
+        if snapshot.isPasswordRequired() { throw snapshot }
+    }
+
+    // Notifications only wake the waiter. Re-read authoritative signals even if the
+    // unlock arrived before registration or the notification was spurious.
+    public static func waitForUnlock(until deadline: ContinuousClock.Instant,
+                                     read: @Sendable () -> Self) async throws {
+        let (events, sink) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        var token: Int32 = 0
+        let registered = notify_register_dispatch("com.apple.sessionagent.screenLockUIIsShowing",
+                                                  &token, .global()) { _ in sink.yield(()) } == 0
+        let timer = Task {
+            // Bound recovery if a notification is lost or precedes keybag unlock.
+            while !Task.isCancelled {
+                try await Task.sleep(until: min(deadline, .now + .seconds(3)), clock: .continuous)
+                sink.yield(())
+                if ContinuousClock.now >= deadline { break }
+            }
+        }
+        defer {
+            if registered { notify_cancel(token) }
+            timer.cancel()
+            sink.finish()
+        }
+        sink.yield(())
+        for await _ in events {
+            try Task.checkCancellation()
+            guard ContinuousClock.now < deadline else { throw POSIXError(.ETIMEDOUT) }
+            let snapshot = read()
+            if snapshot.screenLocked == false && !snapshot.isPasswordRequired() && !snapshot.saver { return }
+        }
+        throw CancellationError()
+    }
+}

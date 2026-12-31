@@ -14,7 +14,7 @@ IOKit/pwr_mgt、Darwin。无需 Python 或第三方运行库。
 | GeminiRiderCore | 无 | 状态、诊断、账本、flock、JSON-RPC 与 MCP |
 | GeminiRiderAX | Core | AXUIElement、AXObserver、授权、锁屏、账号 |
 | GeminiRiderFS | Core | 文件 IPC、目录和文件两级 kqueue |
-| GeminiRiderRouter | Core、AX、FS | SlotPoolActor 管理租约，HybridRouter 选择通道 |
+| GeminiRiderRouter | Core、AX、FS | SlotPoolActor 管理租约，HybridRouter 管理派发与恢复 |
 | geminirider | Core、Router | mcp、dispatch、followup、status、list_models、prepare-pool、doctor、setup |
 
 表内省略 GeminiRider 前缀。构建、宿主注册与验证方法见 [M3 验收步骤](M3-VALIDATION.md)。
@@ -41,7 +41,7 @@ wait_seconds 为非负整数秒（默认 0）。route 枚举见下节。
 | gemini_pool_status | 无 | 无 | slots 数组，包含槽位 ID、挂载目录、租用状态 |
 
 工具结果使用 content 中的 text 块承载 JSON，业务失败设 isError=true 并返回 error。
-快照字段为 task_id、state、pid、channel、project、diagnostic。execution_backend 标明实际通道，fallback_reason 记录降级原因，progress、bytes、last_growth 返回本轮末尾至多 8 KiB 的文本、累计字节数与最近增长时间。派发与追问在受理后
+快照字段为 task_id、state、pid、channel、project、diagnostic。execution_backend 标明实际通道，progress、bytes、last_growth 返回本轮末尾至多 8 KiB 的文本、累计字节数与最近增长时间。派发与追问在受理后
 返回 ID，生成不占用请求读取循环。timeout 是执行期限，等待查询超时仅返回最新快照。
 
 ## v0.1.2 受管会话与模型
@@ -56,11 +56,12 @@ AppDispatch 在同一跨进程 UI 锁中完成预留、必要时建槽和派发�
 
 ## 路由与安全边界
 
-- `app_only`（默认）只使用 Gemini.app，锁屏或满载时报告原因。
-- `auto_fallback` 优先 App。仅在发送前确认密码锁屏、槽位全忙或用户已退出客户端时，依次选择已配置的
-  官方 gemini CLI、标准 Gemini REST API。两者均不可用则保留原始诊断。
-- `headless_only` 跳过 AX，按相同顺序选择无头通道。CLI 为用户可选安装。
-  追问必须能恢复上下文，否则失败。任何通道一旦可能已发送，禁止重放。
+- route 只允许 app_only，可省略。旧的非桌面任务只供查询，不迁移历史到新会话。
+- 尚未尝试发送时，确认密码锁屏后释放 UI 锁与租约，记录 waiting_for_unlock。
+  注册系统锁屏状态通知后复读快照，挂起时每 3 秒复核以应对通知丢失。解锁后复查原期限、账号、挂载与会话。
+  已填入的草稿只有在同一会话且原文未变时才能继续，不能覆盖用户编辑。
+- 点击发送后即使 AX 消息超时也不重放。仅跟踪原轮次；锁屏时禁止操作授权卡片。
+  取消、到期和进程退出均不恢复，用户另行创建的新任务有独立 ID。
 
 宿主和 App 账号独立。按 account_config 的 active_user_alias 选择对应的
 connected_folders_bookmarks，切换账号使旧租约失效。只在已授权目录内操作，
@@ -88,7 +89,7 @@ macOS 27.3+ 通过 dlsym 探测 kAXTrustedCheckOptionTargetBundleIdentifier，
 优先按 com.google.GeminiMacOS 授权，缺符号走兼容检查。综合 MobileKeyBag、
 CGSession 与锁屏 UI 判断状态，仅确认免密宽限期才允许短暂唤醒，未知状态停止 UI 操作。
 退出码 10 表示 AX 权限缺失，11 真密码锁屏，12 新建任务或切换任务模式失败，
-14 隐藏或最小化时跳过重命名。降级保留原诊断。
+14 隐藏或最小化时跳过重命名。
 
 ## 持久化与退出
 
@@ -99,12 +100,12 @@ tasks/<task_id>.json 同目录临时写入后 rename。查询对活动记录检�
 
 ## M1 环境检查（DRS-369）
 
-`geminirider doctor` 只读检查系统、桌面状态、AX 权限、当前账号别名、授权目录、Git 忽略与无头通道。
+`geminirider doctor` 只读检查系统、桌面状态、AX 权限、当前账号别名、授权目录、Git 忽略。
 成功时 stdout 输出 JSON，失败时 stderr 输出诊断。锁屏或关键状态未知返回 11，
 权限不足返回 10。检查不会申请权限、唤醒屏幕或停止屏保。账号文件不可读时
 connected_folder_count 为 null。可用 GEMINIRIDER_USER_ALIAS 指定账号别名，
 未命中对应书签时返回零个目录，禁止合并其他账号。路径按真实目录组件匹配。
 
-未来 UI 派发在持锁期间通过 withAwakeDisplay 包裹操作。明确锁屏或剩余宽限期
+UI 派发在持锁期间通过 withAwakeDisplay 包裹操作。明确锁屏或剩余宽限期
 ≤ 5 秒立即停止。过渡期缺失信号最多等待 1.2 秒，等待期间不执行唤醒动作。
 通过检查后持有防息屏断言，操作完成、抛错或响应取消后释放。
